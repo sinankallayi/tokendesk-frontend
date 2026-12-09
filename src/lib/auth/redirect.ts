@@ -10,19 +10,22 @@ export function sanitizeNextPath(path: string | null | undefined): string | null
 /**
  * Computes the safe destination after OTP verification.
  * - `super_admin` routes to `/super-admin` (or a `/super-admin/*` next path).
- * - Other dashboard roles (`clinic_owner`, `doctor`, etc.) route to `/dashboard` (never `/super-admin`).
- * - Patient (`user`) accounts preserve non-dashboard onboarding/public paths and default to `/status`.
+ * - Other dashboard roles (`clinic_owner`, `doctor`, `clinic_admin`, `staff`) route directly
+ *   to `/clinicdashboard` (or an allowed `/clinicdashboard/*` subpath).
+ * - Normal users (`user` / `patient`) stay on the main website (`/`) or their prior public page (`nextPath`).
  */
 export function resolvePostOtpRedirect(
   role: string | null | undefined,
   nextPath: string | null | undefined
 ): string {
   const safeNext = sanitizeNextPath(nextPath);
+  const nextPathname = safeNext?.split('?')[0] ?? null;
 
   if (role === 'super_admin') {
     if (
       safeNext &&
-      (safeNext === '/super-admin' || safeNext.startsWith('/super-admin/'))
+      nextPathname &&
+      (nextPathname === '/super-admin' || nextPathname.startsWith('/super-admin/'))
     ) {
       return safeNext;
     }
@@ -32,29 +35,40 @@ export function resolvePostOtpRedirect(
   const canAccessDashboard = isDashboardRole(role);
 
   if (canAccessDashboard) {
-    if (
-      safeNext &&
-      safeNext !== '/super-admin' &&
-      !safeNext.startsWith('/super-admin/') &&
-      safeNext !== '/login' &&
-      safeNext !== '/register'
-    ) {
+    const isDashboardTarget =
+      Boolean(nextPathname) &&
+      (nextPathname === '/clinicdashboard' ||
+        nextPathname!.startsWith('/clinicdashboard/'));
+    const isApprovalsPath =
+      Boolean(nextPathname) &&
+      (nextPathname === '/clinicdashboard/approvals' ||
+        nextPathname!.startsWith('/clinicdashboard/approvals/'));
+    const isDoctorBlockedPath =
+      role === 'doctor' &&
+      Boolean(nextPathname) &&
+      (nextPathname === '/clinicdashboard/doctors' ||
+        nextPathname!.startsWith('/clinicdashboard/doctors/'));
+
+    if (safeNext && isDashboardTarget && !isApprovalsPath && !isDoctorBlockedPath) {
       return safeNext;
     }
-    return '/dashboard';
+    return '/clinicdashboard';
   }
 
   if (
     safeNext &&
-    safeNext !== '/dashboard' &&
-    !safeNext.startsWith('/dashboard/') &&
-    safeNext !== '/super-admin' &&
-    !safeNext.startsWith('/super-admin/') &&
-    safeNext !== '/login' &&
-    safeNext !== '/register'
+    nextPathname &&
+    nextPathname !== '/clinicdashboard' &&
+    !nextPathname.startsWith('/clinicdashboard/') &&
+    nextPathname !== '/dashboard' &&
+    !nextPathname.startsWith('/dashboard/') &&
+    nextPathname !== '/super-admin' &&
+    !nextPathname.startsWith('/super-admin/') &&
+    nextPathname !== '/login' &&
+    nextPathname !== '/register'
   ) {
     return safeNext;
   }
 
-  return '/status';
+  return '/';
 }

@@ -97,7 +97,7 @@ export function PublicFooter() {
                 )}
                 <li>
                   <Link
-                    href="/dashboard"
+                    href="/clinicdashboard"
                     className="hover:text-teal-700 transition-colors"
                   >
                     Clinic Portal
@@ -106,7 +106,7 @@ export function PublicFooter() {
                 {canManageClinics && (
                   <li>
                     <Link
-                      href="/dashboard/doctors"
+                      href="/clinicdashboard/doctors"
                       className="hover:text-teal-700 transition-colors"
                     >
                       Doctor Management
@@ -115,7 +115,7 @@ export function PublicFooter() {
                 )}
                 <li>
                   <Link
-                    href="/dashboard/sessions"
+                    href="/clinicdashboard/sessions"
                     className="hover:text-teal-700 transition-colors"
                   >
                     OPD Session Config

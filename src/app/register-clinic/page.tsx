@@ -1,23 +1,13 @@
 import { Suspense } from 'react';
-import { redirect } from 'next/navigation';
 import { PublicFooter } from '@/components/layout/PublicFooter';
 import { PublicNavbar } from '@/components/layout/PublicNavbar';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { REGISTER_CLINIC_LOGIN_HREF } from '@/lib/clinics/clinic-approval';
 import { getServerAuthenticatedProfile } from '@/lib/supabase/server';
-import { isSupabaseConfigured } from '@/lib/supabase/client';
 import RegisterClinicClient from './RegisterClinicClient';
 
 async function RegisterClinicWithSession() {
   const initialUser = await getServerAuthenticatedProfile();
 
-  // Login-first: in live mode only authenticated users may open registration.
-  // Guests are sent to OTP login and returned here via `next`.
-  const useLiveAuth =
-    isSupabaseConfigured && process.env.NEXT_PUBLIC_USE_MOCK_DATA !== 'true';
-  if (useLiveAuth && !initialUser) {
-    redirect(REGISTER_CLINIC_LOGIN_HREF);
-  }
   return (
     <>
       <PublicNavbar initialUser={initialUser} />

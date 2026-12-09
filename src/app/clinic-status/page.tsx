@@ -35,6 +35,7 @@ import {
   type BackendClinicRecord,
 } from '@/lib/clinics/clinic-approval';
 import { dataService } from '@/lib/services/dataService';
+import { isDashboardRole } from '@/types/database';
 import { OtpInput } from '@/components/auth/OtpInput';
 import { PublicNavbar } from '@/components/layout/PublicNavbar';
 import { PublicFooter } from '@/components/layout/PublicFooter';
@@ -99,6 +100,20 @@ function ClinicStatusContent() {
     const scrubbed = `${url.pathname}${url.search ? `?${url.search}` : ''}${url.hash}`;
     window.history.replaceState({}, '', scrubbed);
   }, [legacyToken, legacyApplicationId]);
+
+  useEffect(() => {
+    if (
+      !dataService.isMockMode() &&
+      isHydrated &&
+      currentUser &&
+      isDashboardRole(currentUser.role) &&
+      typeof window !== 'undefined'
+    ) {
+      window.location.replace(
+        currentUser.role === 'super_admin' ? '/super-admin' : '/clinicdashboard'
+      );
+    }
+  }, [isHydrated, currentUser]);
 
   const loadApplications = useCallback(
     async (refresh = false) => {
@@ -260,6 +275,9 @@ function ClinicStatusContent() {
           title: 'Clinic Activated!',
           description: `${activatedClinic.clinic_name} is now live and your Clinic Owner workspace is unlocked.`,
         });
+        if (typeof window !== 'undefined') {
+          window.location.replace('/clinicdashboard');
+        }
         return;
       }
 
@@ -284,6 +302,9 @@ function ClinicStatusContent() {
         title: 'Clinic Activated!',
         description: `${activatedClinic.clinic_name} is now live and your Clinic Owner workspace is unlocked.`,
       });
+      if (typeof window !== 'undefined') {
+        window.location.replace('/clinicdashboard');
+      }
     } catch (err) {
       const message =
         err instanceof Error
@@ -411,6 +432,9 @@ function ClinicStatusContent() {
         title: 'Clinic Activated!',
         description: `${activatedClinic.clinic_name} is now live and your Clinic Owner workspace is unlocked.`,
       });
+      if (typeof window !== 'undefined') {
+        window.location.replace('/clinicdashboard');
+      }
     } catch (err) {
       const message =
         err instanceof Error
@@ -777,7 +801,7 @@ function ClinicStatusContent() {
                   </div>
 
                   <div className="flex flex-col sm:flex-row gap-3">
-                    <Link href="/dashboard/doctors" className="flex-1">
+                    <Link href="/clinicdashboard/doctors" className="flex-1">
                       <Button
                         size="lg"
                         className="w-full"
@@ -787,7 +811,7 @@ function ClinicStatusContent() {
                         Manage Doctors & Sessions
                       </Button>
                     </Link>
-                    <Link href="/dashboard">
+                    <Link href="/clinicdashboard">
                       <Button variant="outline" size="lg" className="w-full sm:w-auto">
                         Open Clinic Dashboard
                       </Button>

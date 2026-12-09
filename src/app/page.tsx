@@ -24,8 +24,10 @@ import {
   fetchPublicBookingDirectory,
   type PublicBookingDirectory,
 } from '@/lib/bookings/public-directory';
+import { resolvePostOtpRedirect } from '@/lib/auth/redirect';
 import { getRegisterClinicHref } from '@/lib/clinics/clinic-approval';
 import { dataService } from '@/lib/services/dataService';
+import { isDashboardRole } from '@/types/database';
 import { PublicNavbar } from '@/components/layout/PublicNavbar';
 import { PublicFooter } from '@/components/layout/PublicFooter';
 import { LiveQueueHeroWidget } from '@/components/landing/LiveQueueHeroWidget';
@@ -121,11 +123,24 @@ const CLINIC_STEPS = [
 ];
 
 export default function LandingPage() {
-  const { clinics, doctors, sessions, bookings, currentUser } = useAppState();
+  const { clinics, doctors, sessions, bookings, currentUser, isHydrated } = useAppState();
   const registerClinicHref = getRegisterClinicHref(Boolean(currentUser));
   const [flowMode, setFlowMode] = useState<'patients' | 'clinics'>('patients');
   const isMockMode = dataService.isMockMode();
   const [directory, setDirectory] = useState<PublicBookingDirectory | null>(null);
+
+  const shouldRedirectToPortal =
+    !isMockMode &&
+    isHydrated &&
+    Boolean(currentUser && isDashboardRole(currentUser.role));
+
+  useEffect(() => {
+    if (!shouldRedirectToPortal || !currentUser) return;
+    const target = resolvePostOtpRedirect(currentUser.role, null);
+    if (typeof window !== 'undefined') {
+      window.location.replace(target);
+    }
+  }, [shouldRedirectToPortal, currentUser]);
 
   useEffect(() => {
     if (isMockMode) return;
@@ -210,6 +225,17 @@ export default function LandingPage() {
     });
   }, [isMockMode, directory, clinics, doctors, sessions, bookings]);
 
+  if (shouldRedirectToPortal) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] px-4">
+        <div className="rounded-2xl border border-slate-200 bg-white px-6 py-5 text-center shadow-sm space-y-2">
+          <div className="h-6 w-6 mx-auto rounded-full border-2 border-teal-600 border-t-transparent animate-spin" />
+          <p className="text-sm font-semibold text-slate-700">Opening your portal...</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
       <PublicNavbar />
@@ -220,7 +246,7 @@ export default function LandingPage() {
           <div className="absolute inset-0 bg-clinical-grid opacity-35 pointer-events-none" />
           <div className="absolute -top-32 right-0 h-96 w-96 rounded-full bg-teal-100/50 blur-3xl pointer-events-none" />
 
-          <div className="relative mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20">
+          <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
               {/* Left Copy */}
               <div className="lg:col-span-6 space-y-6">
@@ -236,7 +262,7 @@ export default function LandingPage() {
                   </span>
                 </h1>
 
-                <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl">
+                <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-xl">
                   TokenDesk connects patients and outpatient clinics with
                   real-time token booking, doctor session capacity controls, and
                   live queue tracking — powered by Next.js and Supabase
@@ -265,10 +291,10 @@ export default function LandingPage() {
                   </Link>
                 </div>
 
-                <div className="grid grid-cols-3 gap-4 pt-4 border-t border-slate-100 max-w-xl">
+                <div className="grid grid-cols-3 gap-4 pt-4 border-t border-slate-100 max-w-lg">
                   <div>
                     <p className="font-mono-token text-xl sm:text-2xl font-extrabold text-slate-900">
-                      {clinicCount}+
+                      {clinicCount > 0 ? `${clinicCount}+` : 'Live'}
                     </p>
                     <p className="text-xs text-slate-500 font-medium">
                       Active Clinics
@@ -276,7 +302,7 @@ export default function LandingPage() {
                   </div>
                   <div>
                     <p className="font-mono-token text-xl sm:text-2xl font-extrabold text-slate-900">
-                      {doctorCount}
+                      {doctorCount > 0 ? doctorCount : 'Multi'}
                     </p>
                     <p className="text-xs text-slate-500 font-medium">
                       OPD Specialists
@@ -302,7 +328,7 @@ export default function LandingPage() {
         </section>
 
         {/* Quick Access to All Modules */}
-        <section className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8 -mt-6 relative z-10">
+        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 -mt-6 relative z-10">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             {[
               {
@@ -327,7 +353,7 @@ export default function LandingPage() {
                 badge: 'Onboarding',
               },
               {
-                href: '/dashboard',
+                href: '/clinicdashboard',
                 title: 'Clinic Admin Console',
                 desc: 'Manage queues, doctors & OPD',
                 icon: LayoutDashboard,
@@ -365,7 +391,7 @@ export default function LandingPage() {
         {/* Feature Bento Grid */}
         <section
           id="features"
-          className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8 py-16 sm:py-20"
+          className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 sm:py-20"
         >
           <div className="text-center max-w-2xl mx-auto mb-12">
             <Badge variant="teal">Built for Outpatient Precision</Badge>
@@ -405,7 +431,7 @@ export default function LandingPage() {
 
         {/* Interactive How It Works */}
         <section className="bg-white border-y border-slate-200/80 py-16">
-          <div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
               <div>
                 <Badge variant="sky">Workflows</Badge>
@@ -462,7 +488,7 @@ export default function LandingPage() {
         </section>
 
         {/* Featured Live Clinics */}
-        <section className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8 py-16">
+        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
             <div>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
@@ -547,7 +573,7 @@ export default function LandingPage() {
         </section>
 
         {/* Bottom CTA Banner */}
-        <section className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8 pb-16">
+        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pb-16">
           <div className="rounded-3xl bg-slate-950 px-6 py-10 sm:px-12 sm:py-12 text-white flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
             <div className="max-w-2xl space-y-2.5">
               <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-teal-400">
@@ -566,7 +592,7 @@ export default function LandingPage() {
               <Link href={registerClinicHref}>
                 <Button size="lg">Register Clinic</Button>
               </Link>
-              <Link href="/dashboard">
+              <Link href="/clinicdashboard">
                 <Button
                   variant="outline"
                   size="lg"

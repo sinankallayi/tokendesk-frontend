@@ -158,13 +158,13 @@ test('buildOnboardClinicPayload captures admin_mobile_number cleanly for post-ap
   assert.equal(custom.city, 'Thrissur');
 });
 
-test('register-clinic is login-first: guests redirect to OTP login, verified mobile is read-only, clinic-status activates post-approval via OTP', () => {
+test('register-clinic allows guests with editable mobile and locks mobile for signed-in users, clinic-status activates post-approval via OTP', () => {
   const registerPage = fs.readFileSync(
     path.join(process.cwd(), 'src', 'app', 'register-clinic', 'page.tsx'),
     'utf8'
   );
   assert.match(registerPage, /getServerAuthenticatedProfile/);
-  assert.match(registerPage, /redirect\(REGISTER_CLINIC_LOGIN_HREF\)/);
+  assert.doesNotMatch(registerPage, /redirect\(REGISTER_CLINIC_LOGIN_HREF\)/);
 
   const registerClient = fs.readFileSync(
     path.join(process.cwd(), 'src', 'app', 'register-clinic', 'RegisterClinicClient.tsx'),
@@ -174,9 +174,9 @@ test('register-clinic is login-first: guests redirect to OTP login, verified mob
   assert.match(registerClient, /submitClinicApplicationRequest/);
   assert.doesNotMatch(registerClient, /submitGuestClinicApplicationRequest/);
   assert.doesNotMatch(registerClient, /saveLastGuestApplicationRef/);
-  assert.match(registerClient, /REGISTER_CLINIC_LOGIN_HREF/);
   assert.match(registerClient, /verifiedMobile/);
-  assert.match(registerClient, /readOnly/);
+  assert.match(registerClient, /isMobileLocked/);
+  assert.match(registerClient, /readOnly=\{isMobileLocked\}/);
   assert.match(registerClient, /\/clinic-status/);
 
   const guestPayload = buildGuestClinicApplicationPayload({
@@ -208,22 +208,34 @@ test('register-clinic is login-first: guests redirect to OTP login, verified mob
   assert.match(statusPage, /getClinicApplicationHeadline/);
 });
 
-test('OTP redirect preserves /register-clinic for patient onboarding, routes super_admin to /super-admin, and blocks unauthorized access', () => {
+test('OTP redirect keeps normal users on main site, routes clinic roles to /clinicdashboard, routes super_admin to /super-admin', () => {
   assert.equal(resolvePostOtpRedirect('user', '/register-clinic'), '/register-clinic');
   assert.equal(resolvePostOtpRedirect('user', '/clinic-status'), '/clinic-status');
-  assert.equal(resolvePostOtpRedirect('user', '/dashboard'), '/status');
-  assert.equal(resolvePostOtpRedirect('user', '/dashboard/doctors'), '/status');
-  assert.equal(resolvePostOtpRedirect('user', '/super-admin'), '/status');
-  assert.equal(resolvePostOtpRedirect('user', '//evil.example'), '/status');
-  assert.equal(resolvePostOtpRedirect('user', null), '/status');
+  assert.equal(resolvePostOtpRedirect('user', '/clinicdashboard'), '/');
+  assert.equal(resolvePostOtpRedirect('user', '/clinicdashboard/doctors'), '/');
+  assert.equal(resolvePostOtpRedirect('user', '/dashboard'), '/');
+  assert.equal(resolvePostOtpRedirect('user', '/dashboard/doctors'), '/');
+  assert.equal(resolvePostOtpRedirect('user', '/super-admin'), '/');
+  assert.equal(resolvePostOtpRedirect('user', '//evil.example'), '/');
+  assert.equal(resolvePostOtpRedirect('user', null), '/');
 
-  assert.equal(resolvePostOtpRedirect('clinic_owner', '/register-clinic'), '/register-clinic');
-  assert.equal(resolvePostOtpRedirect('clinic_owner', '/super-admin'), '/dashboard');
-  assert.equal(resolvePostOtpRedirect('clinic_owner', null), '/dashboard');
+  assert.equal(resolvePostOtpRedirect('clinic_owner', '/'), '/clinicdashboard');
+  assert.equal(resolvePostOtpRedirect('clinic_owner', '/book'), '/clinicdashboard');
+  assert.equal(resolvePostOtpRedirect('clinic_owner', '/status'), '/clinicdashboard');
+  assert.equal(resolvePostOtpRedirect('clinic_owner', '/register-clinic'), '/clinicdashboard');
+  assert.equal(resolvePostOtpRedirect('clinic_owner', '/clinic-status'), '/clinicdashboard');
+  assert.equal(resolvePostOtpRedirect('clinic_owner', '/super-admin'), '/clinicdashboard');
+  assert.equal(resolvePostOtpRedirect('clinic_owner', '/clinicdashboard/approvals'), '/clinicdashboard');
+  assert.equal(resolvePostOtpRedirect('clinic_owner', '/clinicdashboard/doctors'), '/clinicdashboard/doctors');
+  assert.equal(resolvePostOtpRedirect('clinic_owner', null), '/clinicdashboard');
 
-  assert.equal(resolvePostOtpRedirect('doctor', '/super-admin'), '/dashboard');
+  assert.equal(resolvePostOtpRedirect('doctor', '/'), '/clinicdashboard');
+  assert.equal(resolvePostOtpRedirect('doctor', '/clinicdashboard/doctors'), '/clinicdashboard');
+  assert.equal(resolvePostOtpRedirect('doctor', '/clinicdashboard/sessions'), '/clinicdashboard/sessions');
+  assert.equal(resolvePostOtpRedirect('doctor', '/super-admin'), '/clinicdashboard');
   assert.equal(resolvePostOtpRedirect('super_admin', null), '/super-admin');
-  assert.equal(resolvePostOtpRedirect('super_admin', '/dashboard'), '/super-admin');
+  assert.equal(resolvePostOtpRedirect('super_admin', '/'), '/super-admin');
+  assert.equal(resolvePostOtpRedirect('super_admin', '/clinicdashboard'), '/super-admin');
   assert.equal(resolvePostOtpRedirect('super_admin', '/super-admin'), '/super-admin');
 });
 
@@ -232,7 +244,7 @@ test('frontend /super-admin proxy, server layout, and dashboard UI enforce autho
     path.join(process.cwd(), 'src', 'lib', 'supabase', 'proxy.ts'),
     'utf8'
   );
-  assert.match(proxySource, /PROTECTED_PREFIXES = \['\/dashboard', '\/super-admin'\]/);
+  assert.match(proxySource, /PROTECTED_PREFIXES = \['\/clinicdashboard', '\/dashboard', '\/super-admin'\]/);
 
   const superAdminLayout = fs.readFileSync(
     path.join(process.cwd(), 'src', 'app', 'super-admin', 'layout.tsx'),
@@ -240,8 +252,8 @@ test('frontend /super-admin proxy, server layout, and dashboard UI enforce autho
   );
   assert.match(superAdminLayout, /profileRow\.role !== 'super_admin'/);
   assert.match(superAdminLayout, /redirect\('\/login\?next=\/super-admin'\)/);
-  assert.match(superAdminLayout, /redirect\('\/status'\)/);
-  assert.match(superAdminLayout, /redirect\('\/dashboard'\)/);
+  assert.match(superAdminLayout, /redirect\('\/'\)/);
+  assert.match(superAdminLayout, /redirect\('\/clinicdashboard'\)/);
 
   const dashboardClient = fs.readFileSync(
     path.join(process.cwd(), 'src', 'components', 'super-admin', 'SuperAdminDashboardClient.tsx'),
@@ -311,14 +323,13 @@ test('clinic-status page is authenticated-only: signed-in users see only their o
   assert.match(statusPage, /if\s*\(!currentUser\)\s*{[\s\S]*setClinics\(\[\]\)/);
 });
 
-test('Clinic Portal navigation for unauthenticated users points to /clinic-status instead of /dashboard', () => {
+test('public navbar omits Clinic Portal for unauthenticated users while sidebar targets /clinicdashboard', () => {
   const navConfig = fs.readFileSync(
     path.join(process.cwd(), 'src', 'lib', 'navigation', 'nav-config.ts'),
     'utf8'
   );
 
-  // Verify guest navigation includes clinic_portal pointing to /clinic-status
-  assert.match(navConfig, /clinic_portal.*href.*\/clinic-status/);
-  // Verify the guest section (after "Unauthenticated visitor" comment) has clinic-status
-  assert.match(navConfig, /Unauthenticated visitor[\s\S]*clinic_portal.*\/clinic-status/);
+  // Guest primary navbar keeps Home, Book Token, Live Queue (no Clinic Portal)
+  assert.doesNotMatch(navConfig, /Unauthenticated visitor[\s\S]*Clinic Portal/);
+  assert.match(navConfig, /getDashboardSidebarItems[\s\S]*\/clinicdashboard/);
 });

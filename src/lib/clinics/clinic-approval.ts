@@ -1,18 +1,19 @@
 import { normalizeMobileNumber } from '../auth/phone.ts';
+import { getBrowserAuthHeaders } from '../supabase/client.ts';
 
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
 
 /**
- * Login-first clinic registration entry point.
- * Guests are sent to login with a safe `next` back to registration;
- * authenticated users go straight to the form. The post-OTP redirect
- * resolver (lib/auth/redirect) preserves `/register-clinic` as `next`.
+ * Direct clinic registration entry point.
+ * Both guests (who can type their mobile number) and authenticated users
+ * (whose mobile number locks to their signed-in account) open `/register-clinic` directly.
  */
 export const REGISTER_CLINIC_PATH = '/register-clinic';
 export const REGISTER_CLINIC_LOGIN_HREF = '/login?next=%2Fregister-clinic';
 
-export function getRegisterClinicHref(isAuthenticated: boolean): string {
-  return isAuthenticated ? REGISTER_CLINIC_PATH : REGISTER_CLINIC_LOGIN_HREF;
+export function getRegisterClinicHref(_isAuthenticated?: boolean): string {
+  void _isAuthenticated;
+  return REGISTER_CLINIC_PATH;
 }
 
 export interface BackendClinicRecord {
@@ -148,6 +149,19 @@ function extractApiErrorMessage(body: ApiResponseBody<unknown> | null, fallback:
   return fallback;
 }
 
+async function approvalFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const authHeaders = await getBrowserAuthHeaders();
+  const mergedHeaders = {
+    ...authHeaders,
+    ...(init.headers as Record<string, string> | undefined),
+  };
+  return fetch(path, {
+    credentials: 'include',
+    ...init,
+    ...(Object.keys(mergedHeaders).length > 0 ? { headers: mergedHeaders } : {}),
+  });
+}
+
 export function isClinicApproved(
   clinic:
     | Pick<BackendClinicRecord, 'approval_status' | 'is_active' | 'admin_otp_verified'>
@@ -251,9 +265,8 @@ export function buildOnboardClinicPayload(input: {
 }
 
 export async function fetchMyClinicApplications(): Promise<BackendClinicRecord[]> {
-  const res = await fetch('/api/my/clinic-applications', {
+  const res = await approvalFetch('/api/my/clinic-applications', {
     method: 'GET',
-    credentials: 'include',
     cache: 'no-store',
   });
   const body = (await res.json().catch(() => null)) as ApiResponseBody<{
@@ -268,9 +281,8 @@ export async function fetchMyClinicApplications(): Promise<BackendClinicRecord[]
 export async function activateApprovedClinicRequest(
   clinicId: string
 ): Promise<BackendClinicRecord> {
-  const res = await fetch(`/api/clinics/${encodeURIComponent(clinicId)}/activate`, {
+  const res = await approvalFetch(`/api/clinics/${encodeURIComponent(clinicId)}/activate`, {
     method: 'POST',
-    credentials: 'include',
   });
   const body = (await res.json().catch(() => null)) as ApiResponseBody<{
     clinic?: BackendClinicRecord;
@@ -347,9 +359,8 @@ export const buildGuestClinicApplicationPayload = buildClinicApplicationPayload;
 export async function submitClinicApplicationRequest(
   payload: GuestClinicApplicationPayload
 ): Promise<GuestClinicApplicationReceipt> {
-  const res = await fetch('/api/clinic-applications', {
+  const res = await approvalFetch('/api/clinic-applications', {
     method: 'POST',
-    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
@@ -375,11 +386,10 @@ export async function fetchGuestClinicApplicationStatus(
 ): Promise<GuestClinicApplicationRecord> {
   // The tracking token is sent ONLY in the x-application-token header —
   // never in the URL/query string, where it would land in access logs.
-  const res = await fetch(
+  const res = await approvalFetch(
     `/api/clinic-applications/${encodeURIComponent(applicationId)}/status`,
     {
       method: 'GET',
-      credentials: 'include',
       cache: 'no-store',
       headers: statusToken
         ? { 'x-application-token': statusToken }
@@ -415,11 +425,10 @@ export async function resubmitGuestClinicApplicationRequest(
 ): Promise<GuestClinicApplicationRecord> {
   // Send the tracking token in a header, not the request body/URL.
   const { status_token: tokenFromPayload, ...rest } = payload;
-  const res = await fetch(
+  const res = await approvalFetch(
     `/api/clinic-applications/${encodeURIComponent(applicationId)}/resubmit`,
     {
       method: 'POST',
-      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
         ...(tokenFromPayload
@@ -444,11 +453,10 @@ export async function resubmitGuestClinicApplicationRequest(
 export async function claimApprovedGuestApplicationRequest(
   applicationId: string
 ): Promise<BackendClinicRecord> {
-  const res = await fetch(
+  const res = await approvalFetch(
     `/api/clinic-applications/${encodeURIComponent(applicationId)}/claim`,
     {
       method: 'POST',
-      credentials: 'include',
     }
   );
   const body = (await res.json().catch(() => null)) as ApiResponseBody<{
@@ -467,9 +475,8 @@ export async function claimApprovedGuestApplicationRequest(
 }
 
 export async function fetchManagedClinics(): Promise<BackendClinicRecord[]> {
-  const res = await fetch('/api/clinics', {
+  const res = await approvalFetch('/api/clinics', {
     method: 'GET',
-    credentials: 'include',
     cache: 'no-store',
   });
   const body = (await res.json().catch(() => null)) as ApiResponseBody<{ clinics?: BackendClinicRecord[] }> | null;
@@ -482,9 +489,8 @@ export async function fetchManagedClinics(): Promise<BackendClinicRecord[]> {
 export async function onboardClinicRequest(
   payload: ClinicOnboardPayload
 ): Promise<BackendClinicRecord> {
-  const res = await fetch('/api/clinics/onboard', {
+  const res = await approvalFetch('/api/clinics/onboard', {
     method: 'POST',
-    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
@@ -502,9 +508,8 @@ export async function onboardClinicRequest(
 export async function createPendingClinicRequest(
   payload: ClinicOnboardPayload
 ): Promise<BackendClinicRecord> {
-  const res = await fetch('/api/clinics', {
+  const res = await approvalFetch('/api/clinics', {
     method: 'POST',
-    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
@@ -523,9 +528,8 @@ export async function resubmitRejectedClinicRequest(
   clinicId: string,
   payload: ClinicResubmitPayload
 ): Promise<BackendClinicRecord> {
-  const res = await fetch(`/api/clinics/${encodeURIComponent(clinicId)}/resubmit`, {
+  const res = await approvalFetch(`/api/clinics/${encodeURIComponent(clinicId)}/resubmit`, {
     method: 'POST',
-    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
@@ -550,9 +554,8 @@ export interface AdminApprovalCounts {
 export async function fetchAdminClinicApprovalsWithCounts(
   status: 'pending' | 'approved' | 'rejected' | 'all' = 'pending'
 ): Promise<{ clinics: BackendClinicRecord[]; counts: AdminApprovalCounts }> {
-  const res = await fetch(`/api/admin/clinic-approvals?status=${encodeURIComponent(status)}`, {
+  const res = await approvalFetch(`/api/admin/clinic-approvals?status=${encodeURIComponent(status)}`, {
     method: 'GET',
-    credentials: 'include',
     cache: 'no-store',
   });
   const body = (await res.json().catch(() => null)) as
@@ -587,9 +590,8 @@ export async function reviewClinicApprovalRequest(
     | { action: 'approve'; record_type?: 'application' | 'clinic' }
     | { action: 'reject'; rejection_reason: string; record_type?: 'application' | 'clinic' }
 ): Promise<BackendClinicRecord> {
-  const res = await fetch(`/api/admin/clinic-approvals/${encodeURIComponent(clinicId)}`, {
+  const res = await approvalFetch(`/api/admin/clinic-approvals/${encodeURIComponent(clinicId)}`, {
     method: 'PATCH',
-    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
@@ -608,8 +610,8 @@ export async function archiveApprovedClinicRequest(
   clinic: BackendClinicRecord,
   confirmationName: string
 ): Promise<void> {
-  const res = await fetch(`/api/admin/clinic-approvals/${encodeURIComponent(clinic.id)}`, {
-    method: 'DELETE', credentials: 'include',
+  const res = await approvalFetch(`/api/admin/clinic-approvals/${encodeURIComponent(clinic.id)}`, {
+    method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ confirm: true, confirmation_name: confirmationName, record_type: clinic.record_type ?? 'clinic' }),
   });
@@ -619,8 +621,8 @@ export async function archiveApprovedClinicRequest(
 
 export async function deactivateApprovedClinicRequest(clinic: BackendClinicRecord): Promise<void> {
   const clinicId = clinic.claimed_clinic_id ?? clinic.id;
-  const res = await fetch(`/api/admin/clinic-approvals/${encodeURIComponent(clinicId)}`, {
-    method: 'DELETE', credentials: 'include',
+  const res = await approvalFetch(`/api/admin/clinic-approvals/${encodeURIComponent(clinicId)}`, {
+    method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action: 'deactivate', record_type: 'clinic' }),
   });

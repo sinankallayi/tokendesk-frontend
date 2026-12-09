@@ -8,6 +8,8 @@ export type LiveBookingStatus =
 
 export type LiveBookingType = 'online' | 'walk_in' | 'phone';
 
+import { getBrowserAuthHeaders } from '../supabase/client.ts';
+
 export interface PatientBookingSummary {
   booking_id: string;
   patient_id: string;
@@ -181,10 +183,12 @@ async function readJsonResponse<T>(response: Response): Promise<T> {
 }
 
 export async function fetchMyBookings(): Promise<PatientBookingSummary[]> {
+  const authHeaders = await getBrowserAuthHeaders();
   const res = await fetch('/api/my/bookings', {
     method: 'GET',
-    credentials: 'same-origin',
+    credentials: 'include',
     cache: 'no-store',
+    ...(Object.keys(authHeaders).length > 0 ? { headers: authHeaders } : {}),
   });
   const data = await readJsonResponse<{ bookings: PatientBookingSummary[] }>(res);
   return data.bookings ?? [];
@@ -193,12 +197,14 @@ export async function fetchMyBookings(): Promise<PatientBookingSummary[]> {
 export async function fetchMyBookingLiveQueue(
   bookingId: string
 ): Promise<PatientLiveQueueEntry> {
+  const authHeaders = await getBrowserAuthHeaders();
   const res = await fetch(
     `/api/my/bookings/${encodeURIComponent(bookingId)}/queue`,
     {
       method: 'GET',
-      credentials: 'same-origin',
+      credentials: 'include',
       cache: 'no-store',
+      ...(Object.keys(authHeaders).length > 0 ? { headers: authHeaders } : {}),
     }
   );
   const data = await readJsonResponse<{ queue: PatientLiveQueueEntry }>(res);
@@ -208,12 +214,14 @@ export async function fetchMyBookingLiveQueue(
 export async function cancelMyBookingRequest(
   bookingId: string
 ): Promise<CancelledBookingResult> {
+  const authHeaders = await getBrowserAuthHeaders();
   const res = await fetch(
     `/api/my/bookings/${encodeURIComponent(bookingId)}/cancel`,
     {
       method: 'POST',
-      credentials: 'same-origin',
+      credentials: 'include',
       cache: 'no-store',
+      ...(Object.keys(authHeaders).length > 0 ? { headers: authHeaders } : {}),
     }
   );
   const data = await readJsonResponse<{ booking: CancelledBookingResult }>(res);

@@ -29,18 +29,10 @@ test('logged-in patient sees Home, Book Token, My Queue, My Bookings, and Profil
   assert.equal(isClinicPortalViewer('patient'), false);
 });
 
-test('clinic_owner, doctor, and super_admin see role-scoped portal navigation and hide patient-specific links', () => {
+test('clinic_owner, doctor, and super_admin hide clinic links in public navbar while keeping role-scoped sidebar portals', () => {
   assert.equal(isClinicPortalViewer('clinic_owner'), true);
   const ownerItems = getPrimaryNavItems('clinic_owner');
-  assert.deepEqual(
-    ownerItems.map((i) => i.label),
-    ['Home', 'Clinic Portal', 'Doctors', 'Sessions']
-  );
-  assert.equal(ownerItems.some((i) => i.label === 'Book Token'), false);
-  assert.equal(ownerItems.some((i) => i.label === 'My Queue'), false);
-  assert.equal(ownerItems.some((i) => i.label === 'My Bookings'), false);
-  assert.equal(ownerItems.some((i) => i.label === 'Features'), false);
-  assert.equal(ownerItems.some((i) => i.label === 'Super Admin'), false);
+  assert.deepEqual(ownerItems, []);
 
   assert.equal(isClinicPortalViewer('super_admin'), true);
   const superAdminItems = getPrimaryNavItems('super_admin');
@@ -56,35 +48,52 @@ test('clinic_owner, doctor, and super_admin see role-scoped portal navigation an
 
   assert.equal(isClinicPortalViewer('doctor'), true);
   const doctorItems = getPrimaryNavItems('doctor');
-  assert.deepEqual(
-    doctorItems.map((i) => i.label),
-    ['Home', 'Clinic Portal', 'Sessions']
-  );
-  assert.equal(doctorItems.some((i) => i.label === 'Doctors'), false);
-  assert.equal(doctorItems.some((i) => i.label === 'Book Token'), false);
+  assert.deepEqual(doctorItems, []);
 });
 
-test('unauthenticated visitors keep Home, Features, Book Token, Live Queue, and Clinic Portal', () => {
+test('unauthenticated visitors keep Home, Book Token, and Live Queue without Features or Clinic Portal', () => {
   const guestItems = getPrimaryNavItems('guest');
   assert.deepEqual(
     guestItems.map((i) => i.label),
-    ['Home', 'Features', 'Book Token', 'Live Queue', 'Clinic Portal']
+    ['Home', 'Book Token', 'Live Queue']
   );
+  assert.equal(guestItems.some((i) => i.label === 'Clinic Portal'), false);
+  assert.equal(guestItems.some((i) => i.label === 'Features'), false);
   assert.equal(isClinicPortalViewer('guest'), false);
 });
 
-test('getDashboardSidebarItems scopes Doctor Management away from doctor role', () => {
+test('getDashboardSidebarItems scopes Doctor Management away from doctor role and targets /clinicdashboard', () => {
   assert.deepEqual(
-    getDashboardSidebarItems('doctor').map((i) => i.label),
-    ['Queue & Overview', 'Session Config']
+    getDashboardSidebarItems('doctor').map((i) => ({
+      label: i.label,
+      href: i.href,
+    })),
+    [
+      { label: 'Queue & Overview', href: '/clinicdashboard' },
+      { label: 'Session Config', href: '/clinicdashboard/sessions' },
+    ]
   );
   assert.deepEqual(
-    getDashboardSidebarItems('clinic_owner').map((i) => i.label),
-    ['Queue & Overview', 'Doctor Management', 'Session Config']
+    getDashboardSidebarItems('clinic_owner').map((i) => ({
+      label: i.label,
+      href: i.href,
+    })),
+    [
+      { label: 'Queue & Overview', href: '/clinicdashboard' },
+      { label: 'Doctor Management', href: '/clinicdashboard/doctors' },
+      { label: 'Session Config', href: '/clinicdashboard/sessions' },
+    ]
   );
   assert.deepEqual(
-    getDashboardSidebarItems('super_admin').map((i) => i.label),
-    ['Queue & Overview', 'Doctor Management', 'Session Config']
+    getDashboardSidebarItems('super_admin').map((i) => ({
+      label: i.label,
+      href: i.href,
+    })),
+    [
+      { label: 'Queue & Overview', href: '/clinicdashboard' },
+      { label: 'Doctor Management', href: '/clinicdashboard/doctors' },
+      { label: 'Session Config', href: '/clinicdashboard/sessions' },
+    ]
   );
 });
 

@@ -39,9 +39,9 @@ async function SuperAdminAuthGate({ children }: { children: React.ReactNode }) {
 
   if (profileRow.role !== 'super_admin') {
     if (!isDashboardRole(profileRow.role)) {
-      redirect('/status');
+      redirect('/');
     }
-    redirect('/dashboard');
+    redirect('/clinicdashboard');
   }
 
   const initialUser: Profile = {

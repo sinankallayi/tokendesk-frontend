@@ -209,7 +209,7 @@ export default function ProfilePage() {
                       Save Name
                     </Button>
                     {isDashboardRole(profile.role) ? (
-                      <Link href="/dashboard">
+                      <Link href="/clinicdashboard">
                         <Button variant="outline">Back to Clinic Portal</Button>
                       </Link>
                     ) : (

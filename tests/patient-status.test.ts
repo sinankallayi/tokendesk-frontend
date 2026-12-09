@@ -47,11 +47,13 @@ function makeBooking(
   };
 }
 
-test('patient role is non-dashboard and routes to /status after login', () => {
+test('patient role is non-dashboard and stays on public site after login', () => {
   assert.equal(isDashboardRole('user'), false);
-  assert.equal(resolvePostOtpRedirect('user', null), '/status');
-  assert.equal(resolvePostOtpRedirect('user', '/dashboard'), '/status');
+  assert.equal(resolvePostOtpRedirect('user', null), '/');
+  assert.equal(resolvePostOtpRedirect('user', '/clinicdashboard'), '/');
+  assert.equal(resolvePostOtpRedirect('user', '/dashboard'), '/');
   assert.equal(resolvePostOtpRedirect('user', '/register-clinic'), '/register-clinic');
+  assert.equal(resolvePostOtpRedirect('user', '/book'), '/book');
   const authScreenSource = fs.readFileSync(
     path.resolve(process.cwd(), 'src/components/auth/OtpAuthScreen.tsx'),
     'utf8'
@@ -218,4 +220,61 @@ test('/status page contains zero hardcoded demo tokens or patient PII fixtures',
       `Forbidden demo artifact "${forbidden}" found in /status page`
     );
   }
+});
+
+test('/book page removes forced login wall and supports multi-patient booking on same number', () => {
+  const bookSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/app/book/page.tsx'),
+    'utf8'
+  );
+  const directorySource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/lib/bookings/public-directory.ts'),
+    'utf8'
+  );
+
+  for (const forbidden of [
+    'Online booking requires a verified mobile OTP account',
+    'Sign in / verify mobile',
+    '/login?next=%2Fbook',
+    'Who is this consultation for?',
+    'Patient full name *',
+    'Quick 1-Step Mobile Verification',
+    'OtpInput',
+  ]) {
+    assert.equal(
+      bookSource.includes(forbidden),
+      false,
+      `Forbidden login-wall or outdated string "${forbidden}" found in /book page`
+    );
+  }
+
+  for (const requiredUi of [
+    '<PublicNavbar',
+    '<PublicFooter',
+    'Myself',
+    'Others',
+    'Book Another Patient (Same Number)',
+  ]) {
+    assert.equal(
+      bookSource.includes(requiredUi),
+      true,
+      `Expected multi-patient UI string "${requiredUi}" in /book page`
+    );
+  }
+
+  assert.equal(
+    directorySource.includes("'/api/public/bookings'"),
+    true,
+    'createOnlineBooking should call /api/public/bookings for unauthenticated visitors'
+  );
+  assert.equal(
+    directorySource.includes("'GUEST_ENDPOINT_UNAVAILABLE'"),
+    true,
+    'createOnlineBooking should expose GUEST_ENDPOINT_UNAVAILABLE fallback signal'
+  );
+  assert.equal(
+    directorySource.includes(".ilike('full_name', patientName)"),
+    true,
+    'createOnlineBooking should distinguish multiple patient names sharing one mobile number'
+  );
 });

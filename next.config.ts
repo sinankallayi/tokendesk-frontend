@@ -1,15 +1,31 @@
 import type { NextConfig } from "next";
 
+const DEFAULT_PRODUCTION_BACKEND_URL = "https://token-backend-gamma.vercel.app";
+
 const backendOrigin = (
-  process.env.TOKEN_BACKEND_URL ??
-  process.env.NEXT_PUBLIC_BACKEND_URL ??
-  "http://127.0.0.1:3000"
+  process.env.TOKEN_BACKEND_URL?.trim() ||
+  process.env.NEXT_PUBLIC_BACKEND_URL?.trim() ||
+  process.env.NEXT_PUBLIC_API_URL?.trim() ||
+  DEFAULT_PRODUCTION_BACKEND_URL
 ).replace(/\/+$/, "");
 
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  async redirects() {
+    return [
+      {
+        source: "/dashboard",
+        destination: "/clinicdashboard",
+        permanent: false,
+      },
+      {
+        source: "/dashboard/:path*",
+        destination: "/clinicdashboard/:path*",
+        permanent: false,
+      },
+    ];
+  },
   async rewrites() {
     return [
       {

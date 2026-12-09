@@ -9,7 +9,6 @@ export type NavViewerKind =
 
 export type NavItemId =
   | 'home'
-  | 'features'
   | 'book'
   | 'status'
   | 'bookings'
@@ -56,12 +55,8 @@ export function getPrimaryNavItems(kind: NavViewerKind): NavItem[] {
     ];
   }
 
-  if (kind === 'doctor') {
-    return [
-      { id: 'home', href: '/', label: 'Home' },
-      { id: 'clinic_portal', href: '/dashboard', label: 'Clinic Portal' },
-      { id: 'sessions', href: '/dashboard/sessions', label: 'Sessions' },
-    ];
+  if (kind === 'doctor' || kind === 'clinic_owner') {
+    return [];
   }
 
   if (kind === 'super_admin') {
@@ -71,37 +66,26 @@ export function getPrimaryNavItems(kind: NavViewerKind): NavItem[] {
     ];
   }
 
-  if (kind === 'clinic_owner') {
-    return [
-      { id: 'home', href: '/', label: 'Home' },
-      { id: 'clinic_portal', href: '/dashboard', label: 'Clinic Portal' },
-      { id: 'doctors', href: '/dashboard/doctors', label: 'Doctors' },
-      { id: 'sessions', href: '/dashboard/sessions', label: 'Sessions' },
-    ];
-  }
-
   // Unauthenticated visitor
   return [
     { id: 'home', href: '/', label: 'Home' },
-    { id: 'features', href: '/#features', label: 'Features' },
     { id: 'book', href: '/book', label: 'Book Token' },
     { id: 'status', href: '/status', label: 'Live Queue' },
-    { id: 'clinic_portal', href: '/clinic-status', label: 'Clinic Portal' },
   ];
 }
 
 export function getDashboardSidebarItems(kind: NavViewerKind): NavItem[] {
   if (kind === 'doctor') {
     return [
-      { id: 'clinic_portal', href: '/dashboard', label: 'Queue & Overview' },
-      { id: 'sessions', href: '/dashboard/sessions', label: 'Session Config' },
+      { id: 'clinic_portal', href: '/clinicdashboard', label: 'Queue & Overview' },
+      { id: 'sessions', href: '/clinicdashboard/sessions', label: 'Session Config' },
     ];
   }
 
   return [
-    { id: 'clinic_portal', href: '/dashboard', label: 'Queue & Overview' },
-    { id: 'doctors', href: '/dashboard/doctors', label: 'Doctor Management' },
-    { id: 'sessions', href: '/dashboard/sessions', label: 'Session Config' },
+    { id: 'clinic_portal', href: '/clinicdashboard', label: 'Queue & Overview' },
+    { id: 'doctors', href: '/clinicdashboard/doctors', label: 'Doctor Management' },
+    { id: 'sessions', href: '/clinicdashboard/sessions', label: 'Session Config' },
   ];
 }
 

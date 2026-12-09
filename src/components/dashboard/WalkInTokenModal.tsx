@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { TicketCheck } from 'lucide-react';
+import { CalendarPlus, TicketCheck } from 'lucide-react';
 import { useAppState } from '@/context/AppStateContext';
 import { todayLocalIso } from '@/lib/clinics/clinic-team';
 import { formatTime12h } from '@/lib/utils';
@@ -30,6 +30,7 @@ function WalkInFormInner({
     doctors,
     sessions,
     sessionDates,
+    addSessionDate,
     bookToken,
   } = useAppState();
   const { showToast } = useToast();
@@ -57,6 +58,7 @@ function WalkInFormInner({
   const [patientGender, setPatientGender] = useState<PatientGender>('Female');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [enablingToday, setEnablingToday] = useState(false);
 
   const doctorSessions = useMemo(
     () =>
@@ -69,6 +71,10 @@ function WalkInFormInner({
   )
     ? selectedSessionId
     : doctorSessions[0]?.id ?? '';
+
+  const effectiveSession = doctorSessions.find(
+    (s) => s.id === effectiveSessionId
+  );
 
   const sessionDateOptions = useMemo(() => {
     const today = todayLocalIso();
@@ -88,6 +94,32 @@ function WalkInFormInner({
     ? selectedSessionDateId
     : (sessionDateOptions.find((d) => d.session_date === todayLocalIso()) ??
         sessionDateOptions[0])?.id ?? '';
+
+  const handleEnableToday = async () => {
+    if (!effectiveSession) return;
+    setEnablingToday(true);
+    setError('');
+    try {
+      const created = await addSessionDate({
+        session_id: effectiveSession.id,
+        session_date: todayLocalIso(),
+        token_limit: effectiveSession.token_limit,
+        is_enabled: true,
+      });
+      setSelectedSessionDateId(created.id);
+      showToast({
+        variant: 'success',
+        title: "Today's Session Date Enabled",
+        description: `${effectiveSession.session_name} is ready for walk-in tokens.`,
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not enable today's date."
+      );
+    } finally {
+      setEnablingToday(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -116,8 +148,8 @@ function WalkInFormInner({
       });
       showToast({
         variant: 'success',
-        title: `Token #${created.token_number} Issued`,
-        description: `${created.patient_name ?? patientName} added to the live queue.`,
+        title: `Walk-in Token #${created.token_number} Issued`,
+        description: `${created.patient_name ?? patientName} checked into the live queue.`,
       });
       onClose();
     } catch (err) {
@@ -196,22 +228,40 @@ function WalkInFormInner({
         </Select>
       </div>
 
-      <Select
-        label="Session Date"
-        required
-        value={effectiveSessionDateId}
-        onChange={(e) => setSelectedSessionDateId(e.target.value)}
-      >
-        {sessionDateOptions.length === 0 ? (
-          <option value="">No enabled upcoming dates — add one in Sessions</option>
-        ) : (
-          sessionDateOptions.map((date) => (
-            <option key={date.id} value={date.id}>
-              {date.session_date} · limit {date.token_limit}
-            </option>
-          ))
+      <div className="space-y-2">
+        <Select
+          label="Session Date"
+          required
+          value={effectiveSessionDateId}
+          onChange={(e) => setSelectedSessionDateId(e.target.value)}
+        >
+          {sessionDateOptions.length === 0 ? (
+            <option value="">No enabled upcoming dates</option>
+          ) : (
+            sessionDateOptions.map((date) => (
+              <option key={date.id} value={date.id}>
+                {date.session_date} · limit {date.token_limit}
+              </option>
+            ))
+          )}
+        </Select>
+
+        {effectiveSessionId && sessionDateOptions.length === 0 && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 flex items-center justify-between gap-2 text-xs text-amber-900">
+            <span>This session has no bookable date enabled yet.</span>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              isLoading={enablingToday}
+              onClick={() => void handleEnableToday()}
+              leftIcon={<CalendarPlus className="h-3.5 w-3.5" />}
+            >
+              Enable Today&apos;s Date
+            </Button>
+          </div>
         )}
-      </Select>
+      </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <Input
@@ -250,7 +300,7 @@ function WalkInFormInner({
           disabled={sessionDateOptions.length === 0}
           isLoading={saving}
         >
-          Issue Token
+          Issue &amp; Check In Token
         </Button>
       </div>
     </form>
@@ -266,8 +316,8 @@ export function WalkInTokenModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Issue Walk-In / Phone Token"
-      description="Registers the patient into a live session date via the secure booking service."
+      title="Issue Walk-In Token"
+      description="Register an in-clinic patient directly into today's live OPD queue."
     >
       {open && (
         <WalkInFormInner

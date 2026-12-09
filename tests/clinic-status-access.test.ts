@@ -104,8 +104,8 @@ test('resubmit sends the tracking token in a header, not in the body', async () 
   }
 });
 
-test('login-first: guests registering a clinic go to OTP login with next=/register-clinic; authenticated users go straight to the form', () => {
-  assert.equal(getRegisterClinicHref(false), '/login?next=%2Fregister-clinic');
+test('guests and authenticated users open /register-clinic directly; signed-in mobile locks in form', () => {
+  assert.equal(getRegisterClinicHref(false), '/register-clinic');
   assert.equal(getRegisterClinicHref(true), '/register-clinic');
   assert.equal(REGISTER_CLINIC_LOGIN_HREF, '/login?next=%2Fregister-clinic');
 
@@ -116,28 +116,24 @@ test('login-first: guests registering a clinic go to OTP login with next=/regist
   );
   const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
 
-  // Navbar guest actions point at login (with next), never straight to the form.
+  // Navbar register-clinic actions point directly to /register-clinic.
   const navbar = read('components/layout/PublicNavbar.tsx');
-  assert.match(navbar, /REGISTER_CLINIC_LOGIN_HREF/);
-  assert.equal(
-    /href="\/register-clinic"/.test(
-      navbar.slice(navbar.indexOf(': ('))
-    ) || navbar.includes('REGISTER_CLINIC_LOGIN_HREF'),
-    true
-  );
+  assert.match(navbar, /REGISTER_CLINIC_PATH/);
+  assert.doesNotMatch(navbar, /REGISTER_CLINIC_LOGIN_HREF/);
 
-  // Landing page register CTAs resolve through the same helper.
+  // Landing page register CTAs resolve through getRegisterClinicHref.
   const landing = read('app/page.tsx');
   assert.match(landing, /getRegisterClinicHref\(Boolean\(currentUser\)\)/);
   assert.equal(landing.includes('href="/register-clinic"'), false);
 
-  // Registration page + client both gate guests to login.
+  // Registration page renders directly without forcing a login redirect;
+  // client locks admin mobile when user is signed in and allows editing for guests.
   const registerPage = read('app/register-clinic/page.tsx');
-  assert.match(registerPage, /redirect\(REGISTER_CLINIC_LOGIN_HREF\)/);
+  assert.doesNotMatch(registerPage, /redirect\(REGISTER_CLINIC_LOGIN_HREF\)/);
   const registerClient = read('app/register-clinic/RegisterClinicClient.tsx');
-  assert.match(registerClient, /router\.replace\(REGISTER_CLINIC_LOGIN_HREF\)/);
   assert.match(registerClient, /verifiedMobile/);
-  assert.match(registerClient, /readOnly/);
+  assert.match(registerClient, /isMobileLocked/);
+  assert.match(registerClient, /readOnly=\{isMobileLocked\}/);
 });
 
 test('clinic-status page scrubs token/application from the URL after capture', () => {

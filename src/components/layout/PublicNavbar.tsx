@@ -17,7 +17,7 @@ import {
   isClinicPortalViewer,
   resolveNavViewerKind,
 } from '@/lib/navigation/nav-config';
-import { REGISTER_CLINIC_LOGIN_HREF } from '@/lib/clinics/clinic-approval';
+import { REGISTER_CLINIC_PATH } from '@/lib/clinics/clinic-approval';
 import { dataService } from '@/lib/services/dataService';
 import { formatRoleLabel } from '@/types/database';
 import { BrandMark } from './BrandMark';
@@ -31,7 +31,7 @@ import type { Profile } from '@/types/database';
 function isNavItemActive(href: string, pathname: string): boolean {
   if (href === '/') return pathname === '/';
   if (href.startsWith('/#')) return false;
-  if (href === '/dashboard') return pathname === '/dashboard';
+  if (href === '/clinicdashboard') return pathname === '/clinicdashboard';
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
@@ -48,9 +48,15 @@ export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | n
   const viewerKind = resolveNavViewerKind(activeUser);
   const navItems = getPrimaryNavItems(viewerKind);
   const isClinicUser = isClinicPortalViewer(viewerKind);
-  const canManageClinics = viewerKind === 'clinic_owner';
-  const portalHref = viewerKind === 'super_admin' ? '/super-admin' : '/dashboard';
-  const portalLabel = viewerKind === 'super_admin' ? 'Super Admin' : 'Open Portal';
+  const isClinicRole = viewerKind === 'clinic_owner' || viewerKind === 'doctor';
+  const showRegisterClinic = viewerKind === 'guest' || viewerKind === 'patient';
+  const portalHref =
+    viewerKind === 'super_admin' ? '/super-admin' : '/clinicdashboard';
+  const portalLabel = viewerKind === 'super_admin' ? 'Super Admin' : 'Clinic Portal';
+  const loginHref =
+    pathname && pathname !== '/' && pathname !== '/login' && pathname !== '/register'
+      ? `/login?next=${encodeURIComponent(pathname)}`
+      : '/login';
 
   const handleLogout = async () => {
     if (loggingOut) return;
@@ -65,8 +71,12 @@ export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | n
         title: 'Signed Out',
         description: 'You have been logged out.',
       });
-      router.replace('/login');
-      router.refresh();
+      if (typeof window !== 'undefined') {
+        window.location.replace('/login');
+      } else {
+        router.replace('/login');
+        router.refresh();
+      }
     } finally {
       setLoggingOut(false);
     }
@@ -75,63 +85,89 @@ export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | n
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
       <div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8">
-        <div className="flex h-16 items-center justify-between gap-4">
-          <BrandMark />
+        <div className="flex md:grid md:grid-cols-[1fr_auto_1fr] h-16 items-center justify-between gap-4">
+          <div className="flex items-center justify-self-start">
+            <BrandMark href={isClinicRole ? '/clinicdashboard' : '/'} />
+          </div>
 
-          <nav className="hidden md:flex items-center gap-1" aria-label="Main navigation">
-            {navItems.map((item) => {
-              const active = isNavItemActive(item.href, pathname);
-              return (
-                <Link
-                  key={item.id}
-                  href={item.href}
-                  className={cn(
-                    'px-3.5 py-2 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap',
-                    active
-                      ? 'bg-teal-50 text-teal-800'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
-                  )}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
-
-          <div className="hidden md:flex items-center gap-2.5">
-            {activeUser ? (
-              <>
-                {canManageClinics && (
-                  <Link href="/register-clinic">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      leftIcon={<Building2 className="h-3.5 w-3.5" />}
-                    >
-                      Register Clinic
-                    </Button>
+          {navItems.length > 0 ? (
+            <nav
+              className="hidden md:flex items-center justify-self-center gap-1"
+              aria-label="Main navigation"
+            >
+              {navItems.map((item) => {
+                const active = isNavItemActive(item.href, pathname);
+                return (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    className={cn(
+                      'px-3.5 py-2 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap',
+                      active
+                        ? 'bg-teal-50 text-teal-800'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+                    )}
+                  >
+                    {item.label}
                   </Link>
-                )}
-                {isClinicUser && (
+                );
+              })}
+            </nav>
+          ) : (
+            <div className="hidden md:block" aria-hidden="true" />
+          )}
+
+          <div className="hidden md:flex items-center justify-self-end gap-2.5">
+            {activeUser ? (
+              isClinicRole ? (
+                <>
                   <Link href={portalHref}>
                     <Button size="sm">{portalLabel}</Button>
                   </Link>
-                )}
-                <ProfileDropdown
-                  user={activeUser}
-                  viewerKind={viewerKind}
-                  onLogout={handleLogout}
-                  loggingOut={loggingOut}
-                />
-              </>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    isLoading={loggingOut}
+                    onClick={handleLogout}
+                    leftIcon={<LogOut className="h-3.5 w-3.5" />}
+                  >
+                    Logout
+                  </Button>
+                </>
+              ) : (
+                <>
+                  {showRegisterClinic && (
+                    <Link href={REGISTER_CLINIC_PATH}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        leftIcon={<Building2 className="h-3.5 w-3.5" />}
+                      >
+                        Register Clinic
+                      </Button>
+                    </Link>
+                  )}
+                  {isClinicUser && (
+                    <Link href={portalHref}>
+                      <Button size="sm">{portalLabel}</Button>
+                    </Link>
+                  )}
+                  <ProfileDropdown
+                    user={activeUser}
+                    viewerKind={viewerKind}
+                    onLogout={handleLogout}
+                    loggingOut={loggingOut}
+                  />
+                </>
+              )
             ) : (
               <>
-                <Link href="/login">
+                <Link href={loginHref}>
                   <Button variant="ghost" size="sm">
                     Login
                   </Button>
                 </Link>
-                <Link href={REGISTER_CLINIC_LOGIN_HREF}>
+                <Link href={REGISTER_CLINIC_PATH}>
                   <Button
                     variant="outline"
                     size="sm"
@@ -160,7 +196,7 @@ export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | n
 
       {mobileOpen && (
         <div className="md:hidden border-t border-slate-200 bg-white px-4 py-4 space-y-2 animate-fade-in-up">
-          {activeUser && (
+          {activeUser && !isClinicRole && (
             <div className="rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-3 mb-2 space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-bold text-slate-900 truncate">
@@ -209,9 +245,9 @@ export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | n
                   </Button>
                 </Link>
               )}
-              {canManageClinics && (
+              {showRegisterClinic && (
                 <Link
-                  href="/register-clinic"
+                  href={REGISTER_CLINIC_PATH}
                   onClick={() => setMobileOpen(false)}
                   className="block"
                 >
@@ -238,12 +274,12 @@ export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | n
             </div>
           ) : (
             <div className="pt-2 border-t border-slate-100 grid grid-cols-1 min-[360px]:grid-cols-2 gap-2">
-              <Link href="/login" onClick={() => setMobileOpen(false)}>
+              <Link href={loginHref} onClick={() => setMobileOpen(false)}>
                 <Button variant="outline" className="w-full" size="sm">
                   Login
                 </Button>
               </Link>
-              <Link href={REGISTER_CLINIC_LOGIN_HREF} onClick={() => setMobileOpen(false)}>
+              <Link href={REGISTER_CLINIC_PATH} onClick={() => setMobileOpen(false)}>
                 <Button className="w-full" size="sm">
                   Register Clinic
                 </Button>

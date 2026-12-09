@@ -1,18 +1,13 @@
 import { createBrowserClient } from '@supabase/ssr';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database';
+import {
+  isSupabaseConfigured,
+  supabasePublicKey,
+  supabaseUrl,
+} from './config.ts';
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? '';
-const supabasePublicKey = (
-  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
-  ''
-).trim();
-
-export const isSupabaseConfigured: boolean =
-  Boolean(supabaseUrl) &&
-  Boolean(supabasePublicKey) &&
-  !supabaseUrl.includes('your-project-id');
+export { isSupabaseConfigured };
 
 let browserClient: SupabaseClient<Database> | null = null;
 
@@ -27,4 +22,24 @@ export function getSupabaseClient(): SupabaseClient<Database> | null {
     browserClient = createBrowserClient<Database>(supabaseUrl, supabasePublicKey);
   }
   return browserClient;
+}
+
+/**
+ * Resolves the active Supabase access token in the browser so same-origin
+ * /api/* proxy requests carry both SSR cookies and Authorization Bearer JWT.
+ */
+export async function getBrowserAuthHeaders(): Promise<Record<string, string>> {
+  const client = getSupabaseClient();
+  if (!client) return {};
+  try {
+    const {
+      data: { session },
+    } = await client.auth.getSession();
+    if (session?.access_token) {
+      return { Authorization: `Bearer ${session.access_token}` };
+    }
+  } catch {
+    // Fall back to cookie-only auth if session lookup fails
+  }
+  return {};
 }

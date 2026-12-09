@@ -1,4 +1,4 @@
-import type { BookingStatus, ClinicStatus } from '@/types/database';
+import type { BookingStatus, BookingType, ClinicStatus } from '@/types/database';
 
 export const APP_NAME = 'TokenDesk';
 export const APP_TAGLINE = 'Smart Outpatient Token & Live Queue OS';
@@ -25,6 +25,50 @@ export const MEDICAL_SPECIALTIES = [
   'Dental Care',
   'Neurology',
 ] as const;
+
+export const DAYS_OF_WEEK = [
+  { value: 1, short: 'Mon', label: 'Monday' },
+  { value: 2, short: 'Tue', label: 'Tuesday' },
+  { value: 3, short: 'Wed', label: 'Wednesday' },
+  { value: 4, short: 'Thu', label: 'Thursday' },
+  { value: 5, short: 'Fri', label: 'Friday' },
+  { value: 6, short: 'Sat', label: 'Saturday' },
+  { value: 7, short: 'Sun', label: 'Sunday' },
+] as const;
+
+export const DOCTOR_AVATAR_COLORS = [
+  'bg-teal-600',
+  'bg-sky-600',
+  'bg-indigo-600',
+  'bg-emerald-600',
+  'bg-amber-600',
+  'bg-rose-600',
+] as const;
+
+export type DoctorDutyStatus =
+  | 'available'
+  | 'in_consultation'
+  | 'on_break'
+  | 'off_duty';
+
+export const DOCTOR_STATUS_META: Record<
+  DoctorDutyStatus,
+  { label: string; variant: 'emerald' | 'teal' | 'amber' | 'slate' }
+> = {
+  available: { label: 'Available', variant: 'emerald' },
+  in_consultation: { label: 'In Consultation', variant: 'teal' },
+  on_break: { label: 'On Break', variant: 'amber' },
+  off_duty: { label: 'Off Duty', variant: 'slate' },
+};
+
+export const BOOKING_TYPE_META: Record<
+  BookingType,
+  { label: string; variant: 'sky' | 'teal' | 'amber' }
+> = {
+  online: { label: 'Online', variant: 'sky' },
+  walk_in: { label: 'Walk-in', variant: 'teal' },
+  phone: { label: 'Phone', variant: 'amber' },
+};
 
 export const CLINIC_STATUS_META: Record<
   ClinicStatus,

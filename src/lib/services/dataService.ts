@@ -1,6 +1,12 @@
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { mapSupabaseAuthError, type AuthErrorKind } from '@/lib/auth/errors';
 import { normalizeMobileNumber } from '@/lib/auth/phone';
+import {
+  activateApprovedClinicRequest,
+  claimApprovedGuestApplicationRequest,
+  fetchMyClinicApplications,
+  isClinicAwaitingOtpActivation,
+} from '@/lib/clinics/clinic-approval';
 import type { Profile } from '@/types/database';
 
 const useMockMode =
@@ -178,14 +184,50 @@ export const dataService = {
         };
       }
 
+      let profile = mapDbProfileToUiProfile(
+        profileRow,
+        data.user.phone ?? params.destination,
+        data.user.email ?? ''
+      );
+
+      if (profile.role !== 'super_admin') {
+        try {
+          const myApplications = await fetchMyClinicApplications();
+          const unclaimedApprovedApp = myApplications.find(
+            (item) =>
+              item.record_type === 'application' &&
+              item.approval_status === 'approved' &&
+              !item.claimed_clinic_id
+          );
+          if (unclaimedApprovedApp) {
+            await claimApprovedGuestApplicationRequest(unclaimedApprovedApp.id);
+            const refreshedProfile = await this.fetchCurrentProfile();
+            if (refreshedProfile) {
+              profile = refreshedProfile;
+            }
+          } else {
+            const awaitingActivationClinic = myApplications.find(
+              (item) =>
+                item.record_type !== 'application' &&
+                isClinicAwaitingOtpActivation(item)
+            );
+            if (awaitingActivationClinic) {
+              await activateApprovedClinicRequest(awaitingActivationClinic.id);
+              const refreshedProfile = await this.fetchCurrentProfile();
+              if (refreshedProfile) {
+                profile = refreshedProfile;
+              }
+            }
+          }
+        } catch {
+          // Non-blocking: keep verified profile if clinic claim/activation is unavailable
+        }
+      }
+
       return {
         verified: true,
         mode: 'supabase',
-        profile: mapDbProfileToUiProfile(
-          profileRow,
-          data.user.phone ?? params.destination,
-          data.user.email ?? ''
-        ),
+        profile,
       };
     }
 

@@ -1,3 +1,4 @@
+import { getBrowserAuthHeaders } from '../supabase/client.ts';
 import type {
   BookingStatus,
   BookingType,
@@ -35,15 +36,17 @@ async function clinicRequest<T>(
   init?: RequestInit
 ): Promise<{ status: number; body: ApiBody<T> & T }> {
   let response: Response;
+  const authHeaders = await getBrowserAuthHeaders();
   try {
     response = await fetch(path, {
       credentials: 'include',
       cache: 'no-store',
+      ...init,
       headers: {
         ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+        ...authHeaders,
         ...init?.headers,
       },
-      ...init,
     });
   } catch {
     throw new ClinicApiError('Network error while contacting the clinic service.', 0);

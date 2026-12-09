@@ -1,21 +1,21 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Activity,
   AlertTriangle,
   ArrowRight,
-  Building2,
   CalendarClock,
+  ChevronLeft,
+  ChevronRight,
   Clock,
-  Home,
-  ExternalLink,
   LayoutDashboard,
   Lock,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -25,7 +25,10 @@ import {
 } from 'lucide-react';
 import { useAppState } from '@/context/AppStateContext';
 import {
+  activateApprovedClinicRequest,
+  claimApprovedGuestApplicationRequest,
   fetchManagedClinics,
+  fetchMyClinicApplications,
   getClinicApplicationHeadline,
   isClinicApproved,
   isClinicAwaitingOtpActivation,
@@ -43,13 +46,33 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/ToastProvider';
 import { WalkInTokenModal } from '@/components/dashboard/WalkInTokenModal';
-import { cn } from '@/lib/utils';
+import { cn, getInitials } from '@/lib/utils';
+
+const SIDEBAR_STORAGE_KEY = 'tokendesk_sidebar_collapsed_v1';
 
 const NAV_ICONS = {
   clinic_portal: LayoutDashboard,
   doctors: Stethoscope,
   sessions: CalendarClock,
 } as const;
+
+function RailTooltip({
+  label,
+  show,
+}: {
+  label: string;
+  show: boolean;
+}) {
+  if (!show) return null;
+  return (
+    <span
+      role="tooltip"
+      className="pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-3 z-50 whitespace-nowrap rounded-lg bg-slate-900 border border-slate-700/80 px-2.5 py-1.5 text-xs font-semibold text-white shadow-lg opacity-0 translate-x-1 group-hover/item:opacity-100 group-hover/item:translate-x-0 transition-all duration-150"
+    >
+      {label}
+    </span>
+  );
+}
 
 export function DashboardShell({
   children,
@@ -61,41 +84,145 @@ export function DashboardShell({
   const pathname = usePathname();
   const router = useRouter();
   const {
-    clinics,
     activeClinic,
     activeClinicId,
     setActiveClinicId,
     currentUser,
+    refreshCurrentProfile,
     logoutUser,
     resetDemoData,
   } = useAppState();
   const { showToast } = useToast();
 
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [desktopCollapsed, setDesktopCollapsed] = useState(false);
+  const [prefsHydrated, setPrefsHydrated] = useState(false);
   const [walkInOpen, setWalkInOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [backendClinics, setBackendClinics] = useState<BackendClinicRecord[]>([]);
   const [clinicsLoaded, setClinicsLoaded] = useState(false);
   const [refreshingClinics, setRefreshingClinics] = useState(false);
+  const autoActivationAttemptedRef = useRef(false);
 
   const isMockMode = dataService.isMockMode();
   const activeUser = currentUser ?? initialUser;
+  const activeUserId = activeUser?.id ?? '';
   const viewerKind = resolveNavViewerKind(activeUser);
   const sidebarNavItems = getDashboardSidebarItems(viewerKind);
-  const canManageClinics =
-    viewerKind === 'clinic_owner' || viewerKind === 'super_admin';
+
+  // Hydrate collapsed sidebar preference safely after mount
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        const saved = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
+        if (saved === 'true') {
+          setDesktopCollapsed(true);
+        }
+      } catch {
+        // Ignore storage errors
+      } finally {
+        setPrefsHydrated(true);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!prefsHydrated) return;
+    try {
+      window.localStorage.setItem(
+        SIDEBAR_STORAGE_KEY,
+        String(desktopCollapsed)
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [desktopCollapsed, prefsHydrated]);
+
+  const toggleDesktopSidebar = useCallback(() => {
+    setDesktopCollapsed((prev) => !prev);
+  }, []);
+
+  // Keyboard shortcuts: Ctrl+B / Cmd+B toggles desktop sidebar; Escape closes mobile drawer
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+        const target = e.target as HTMLElement | null;
+        const tag = target?.tagName?.toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        e.preventDefault();
+        setDesktopCollapsed((prev) => !prev);
+      } else if (e.key === 'Escape' && mobileDrawerOpen) {
+        setMobileDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileDrawerOpen]);
+
+  // Lock body scroll while mobile drawer is open
+  useEffect(() => {
+    if (!mobileDrawerOpen) return;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [mobileDrawerOpen]);
 
   const loadBackendClinics = useCallback(
     async (isRefresh = false) => {
-      if (isMockMode || !activeUser) {
+      if (isMockMode || !activeUserId) {
         setClinicsLoaded(true);
         return;
       }
       if (isRefresh) {
         setRefreshingClinics(true);
+        autoActivationAttemptedRef.current = false;
       }
       try {
-        const list = await fetchManagedClinics();
+        let list = await fetchManagedClinics();
+
+        if (!autoActivationAttemptedRef.current) {
+          const needsActivationCheck =
+            list.length === 0 ||
+            list.some((item) => isClinicAwaitingOtpActivation(item));
+
+          if (needsActivationCheck) {
+            autoActivationAttemptedRef.current = true;
+            try {
+              const apps = await fetchMyClinicApplications();
+              const unclaimedApproved = apps.find(
+                (item) =>
+                  item.record_type === 'application' &&
+                  item.approval_status === 'approved' &&
+                  !item.claimed_clinic_id
+              );
+              const awaitingClinic =
+                apps.find(
+                  (item) =>
+                    item.record_type !== 'application' &&
+                    isClinicAwaitingOtpActivation(item)
+                ) ?? list.find((item) => isClinicAwaitingOtpActivation(item));
+
+              let activated = false;
+              if (unclaimedApproved) {
+                await claimApprovedGuestApplicationRequest(unclaimedApproved.id);
+                activated = true;
+              } else if (awaitingClinic) {
+                await activateApprovedClinicRequest(awaitingClinic.id);
+                activated = true;
+              }
+
+              if (activated) {
+                list = await fetchManagedClinics();
+                await refreshCurrentProfile();
+              }
+            } catch {
+              // Keep existing clinics list if auto-activation cannot complete yet
+            }
+          }
+        }
+
         setBackendClinics(list);
         if (list.length > 0 && !list.some((item) => item.id === activeClinicId)) {
           setActiveClinicId(list[0].id);
@@ -107,11 +234,14 @@ export function DashboardShell({
         setRefreshingClinics(false);
       }
     },
-    [isMockMode, activeUser, activeClinicId, setActiveClinicId]
+    [isMockMode, activeUserId, activeClinicId, setActiveClinicId, refreshCurrentProfile]
   );
 
   useEffect(() => {
-    void loadBackendClinics(false);
+    const timer = window.setTimeout(() => {
+      void loadBackendClinics(false);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadBackendClinics]);
 
   const selectedBackendClinic = useMemo(() => {
@@ -119,7 +249,7 @@ export function DashboardShell({
     return backendClinics.find((c) => c.id === activeClinicId) ?? backendClinics[0];
   }, [isMockMode, backendClinics, activeClinicId]);
 
-  const isApprovalsRoute = pathname.startsWith('/dashboard/approvals');
+  const isApprovalsRoute = pathname.startsWith('/clinicdashboard/approvals');
   const isWaitingApprovalCheck =
     !isMockMode && !isApprovalsRoute && !clinicsLoaded && viewerKind === 'clinic_owner';
   const managementLocked =
@@ -143,8 +273,20 @@ export function DashboardShell({
 
   const displayClinicSubtext = !isMockMode
     ? selectedBackendClinic
-      ? [selectedBackendClinic.city, selectedBackendClinic.state].filter(Boolean).join(', ') ||
-        selectedBackendClinic.phone_number
+      ? (() => {
+          const location = [
+            selectedBackendClinic.city,
+            selectedBackendClinic.state,
+          ]
+            .filter(Boolean)
+            .join(', ');
+          if (selectedBackendClinic.registration_number) {
+            return `${location ? `${location} · ` : ''}Reg: ${
+              selectedBackendClinic.registration_number
+            }`;
+          }
+          return location || selectedBackendClinic.phone_number;
+        })()
       : 'Submit a clinic application or await approval'
     : `${activeClinic.city}, ${activeClinic.state} · Reg: ${activeClinic.registration_number}`;
 
@@ -169,75 +311,73 @@ export function DashboardShell({
         title: 'Signed Out',
         description: 'Your session has been terminated.',
       });
-      router.replace('/login');
-      router.refresh();
+      if (typeof window !== 'undefined') {
+        window.location.replace('/login');
+      } else {
+        router.replace('/login');
+        router.refresh();
+      }
     } finally {
       setLoggingOut(false);
     }
   };
 
-  const sidebarContent = (
-    <div className="flex h-full flex-col bg-slate-950 text-slate-200">
-      <div className="flex h-16 items-center justify-between px-5 border-b border-slate-800/80">
-        <BrandMark href="/" size="sm" inverted />
-        <button
-          type="button"
-          onClick={() => setSidebarOpen(false)}
-          className="lg:hidden rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
-          aria-label="Close sidebar"
-        >
-          <X className="h-5 w-5" />
-        </button>
+  const userInitials = getInitials(activeUser?.full_name ?? 'Authenticated User');
+
+  const renderSidebarContent = (isCollapsed: boolean, isMobile: boolean) => (
+    <div className="flex h-full flex-col bg-slate-950 text-slate-200 select-none">
+      {/* Drawer Header */}
+      <div
+        className={cn(
+          'flex h-16 items-center border-b border-slate-800/80 shrink-0 transition-all',
+          isCollapsed ? 'justify-center px-2' : 'justify-between px-4'
+        )}
+      >
+        <BrandMark href="/clinicdashboard" size="sm" inverted compact={isCollapsed} />
+
+        {isMobile ? (
+          <button
+            type="button"
+            onClick={() => setMobileDrawerOpen(false)}
+            className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+            aria-label="Close sidebar"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        ) : (
+          !isCollapsed && (
+            <button
+              type="button"
+              onClick={toggleDesktopSidebar}
+              title="Collapse sidebar (Ctrl+B)"
+              aria-label="Collapse sidebar"
+              className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
+            >
+              <PanelLeftClose className="h-4 w-4" />
+            </button>
+          )
+        )}
       </div>
 
-      {/* Clinic Switcher */}
-      <div className="px-4 py-4 border-b border-slate-800/80">
-        <label
-          htmlFor="clinic-switcher"
-          className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2"
-        >
-          <Building2 className="h-3.5 w-3.5 text-teal-400" />
-          Active Clinic
-        </label>
-        <select
-          id="clinic-switcher"
-          value={!isMockMode ? selectedBackendClinic?.id ?? '' : activeClinicId}
-          onChange={(e) => setActiveClinicId(e.target.value)}
-          disabled={!isMockMode && backendClinics.length === 0}
-          className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-semibold text-white focus:border-teal-500 focus:outline-none disabled:opacity-60"
-        >
-          {!isMockMode ? (
-            backendClinics.length > 0 ? (
-              backendClinics.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.clinic_name} ({c.approval_status})
-                </option>
-              ))
-            ) : (
-              <option value="">No clinics submitted</option>
-            )
-          ) : (
-            clinics.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} ({c.city})
-              </option>
-            ))
-          )}
-        </select>
-      </div>
-
-      {/* Primary Nav */}
-      <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
+      {/* Primary & Portal Nav */}
+      <div
+        className={cn(
+          'flex-1 py-4 space-y-6',
+          isCollapsed ? 'px-2.5 overflow-visible' : 'px-3 overflow-y-auto'
+        )}
+      >
         <div>
-          <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
-            Clinic Workspace
-          </p>
-          <nav className="space-y-1">
+          {!isCollapsed && (
+            <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+              Clinic Workspace
+            </p>
+          )}
+          <nav className="space-y-1.5" aria-label="Clinic workspace navigation">
             {visibleSidebarNavItems.map((item) => {
               const Icon =
                 NAV_ICONS[item.id as keyof typeof NAV_ICONS] ?? LayoutDashboard;
               const isActive =
-                item.href === '/dashboard'
+                item.href === '/clinicdashboard'
                   ? pathname === item.href
                   : pathname.startsWith(item.href);
 
@@ -245,167 +385,226 @@ export function DashboardShell({
                 <Link
                   key={item.href}
                   href={item.href}
-                  onClick={() => setSidebarOpen(false)}
+                  onClick={() => isMobile && setMobileDrawerOpen(false)}
+                  aria-label={item.label}
                   className={cn(
-                    'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all',
+                    'group/item relative flex items-center rounded-xl text-sm font-semibold transition-all',
+                    isCollapsed
+                      ? 'h-10 w-10 mx-auto justify-center'
+                      : 'gap-3 px-3 py-2.5',
                     isActive
                       ? 'bg-teal-600 text-white shadow-sm shadow-teal-600/25'
                       : 'text-slate-300 hover:bg-slate-900 hover:text-white'
                   )}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
-                  <span>{item.label}</span>
+                  {!isCollapsed && <span className="truncate">{item.label}</span>}
+                  <RailTooltip label={item.label} show={isCollapsed} />
                 </Link>
               );
             })}
-            {viewerKind === 'clinic_owner' && (
-              <Link
-                href="/clinic-status"
-                onClick={() => setSidebarOpen(false)}
-                className={cn(
-                  'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all',
-                  pathname === '/clinic-status'
-                    ? 'bg-teal-600 text-white shadow-sm shadow-teal-600/25'
-                    : 'text-slate-300 hover:bg-slate-900 hover:text-white'
-                )}
-              >
-                <Clock className="h-4 w-4 shrink-0" />
-                <span>Application Status</span>
-              </Link>
-            )}
+
             {viewerKind === 'super_admin' && (
               <Link
                 href="/super-admin"
-                onClick={() => setSidebarOpen(false)}
+                onClick={() => isMobile && setMobileDrawerOpen(false)}
+                aria-label="Super Admin Console"
                 className={cn(
-                  'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all',
+                  'group/item relative flex items-center rounded-xl text-sm font-semibold transition-all',
+                  isCollapsed
+                    ? 'h-10 w-10 mx-auto justify-center'
+                    : 'gap-3 px-3 py-2.5',
                   pathname.startsWith('/super-admin')
                     ? 'bg-teal-600 text-white shadow-sm shadow-teal-600/25'
                     : 'text-slate-300 hover:bg-slate-900 hover:text-white'
                 )}
               >
                 <ShieldCheck className="h-4 w-4 shrink-0" />
-                <span>Super Admin Console</span>
+                {!isCollapsed && <span className="truncate">Super Admin Console</span>}
+                <RailTooltip label="Super Admin Console" show={isCollapsed} />
               </Link>
             )}
           </nav>
         </div>
-
-        <div>
-          <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
-            Navigation
-          </p>
-          <div className="space-y-1">
-            <Link
-              href="/"
-              onClick={() => setSidebarOpen(false)}
-              className="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-900 hover:text-white transition-colors"
-            >
-              <span className="flex items-center gap-2.5">
-                <Home className="h-4 w-4 text-teal-400" />
-                Home
-              </span>
-              <ExternalLink className="h-3.5 w-3.5 text-slate-500" />
-            </Link>
-            <Link
-              href="/status"
-              onClick={() => setSidebarOpen(false)}
-              className="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-900 hover:text-white transition-colors"
-            >
-              <span className="flex items-center gap-2.5">
-                <Activity className="h-4 w-4 text-emerald-400" />
-                Live Queue Display
-              </span>
-              <ExternalLink className="h-3.5 w-3.5 text-slate-500" />
-            </Link>
-            {canManageClinics && (
-              <Link
-                href="/register-clinic"
-                onClick={() => setSidebarOpen(false)}
-                className="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-900 hover:text-white transition-colors"
-              >
-                <span className="flex items-center gap-2.5">
-                  <Building2 className="h-4 w-4 text-sky-400" />
-                  Add Another Clinic
-                </span>
-              </Link>
-            )}
-          </div>
-        </div>
       </div>
 
       {/* Footer / Profile & Logout */}
-      <div className="p-3.5 border-t border-slate-800/80 space-y-2.5">
+      <div
+        className={cn(
+          'border-t border-slate-800/80 space-y-2.5 shrink-0',
+          isCollapsed ? 'p-2.5' : 'p-3.5'
+        )}
+      >
         {isMockMode && (
           <button
             type="button"
             onClick={handleReset}
-            className="w-full flex items-center justify-center gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
+            aria-label="Reset Demo Data"
+            className={cn(
+              'group/item relative flex items-center justify-center rounded-xl border border-slate-800 bg-slate-900/70 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer',
+              isCollapsed ? 'h-10 w-10 mx-auto' : 'w-full gap-2 px-3 py-2'
+            )}
           >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Reset Demo Data
+            <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+            {!isCollapsed && <span>Reset Demo Data</span>}
+            <RailTooltip label="Reset Demo Data" show={isCollapsed} />
           </button>
         )}
 
-        <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-900 px-3 py-2.5">
-          <div className="min-w-0">
-            <p className="truncate text-xs font-bold text-white">
-              {activeUser?.full_name ?? 'Authenticated User'}
-            </p>
-            <p className="truncate text-[11px] text-slate-400">
-              {activeUser?.mobile_number ||
-                activeUser?.phone ||
-                activeUser?.email ||
-                'Verified Session'}{' '}
-              · {formatRoleLabel(activeUser?.role)}
-            </p>
+        {isCollapsed ? (
+          <div className="space-y-2">
+            <div
+              className="group/item relative flex h-10 w-10 mx-auto items-center justify-center rounded-xl bg-slate-900 text-xs font-bold text-teal-300"
+              aria-label={activeUser?.full_name ?? 'Authenticated User'}
+            >
+              {userInitials}
+              <RailTooltip
+                label={`${activeUser?.full_name ?? 'Authenticated User'} · ${formatRoleLabel(activeUser?.role)}`}
+                show={isCollapsed}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              disabled={loggingOut}
+              aria-label="Logout"
+              className="group/item relative flex h-10 w-10 mx-auto items-center justify-center rounded-xl text-slate-400 hover:bg-slate-900 hover:text-white cursor-pointer disabled:opacity-50"
+            >
+              <LogOut className="h-4 w-4" />
+              <RailTooltip label="Logout" show={isCollapsed} />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            disabled={loggingOut}
-            title="Logout"
-            aria-label="Logout"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer disabled:opacity-50"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
-        </div>
+        ) : (
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-900 px-3 py-2.5">
+            <div className="min-w-0">
+              <p className="truncate text-xs font-bold text-white">
+                {activeUser?.full_name ?? 'Authenticated User'}
+              </p>
+              <p className="truncate text-[11px] text-slate-400">
+                {activeUser?.mobile_number ||
+                  activeUser?.phone ||
+                  activeUser?.email ||
+                  'Verified Session'}{' '}
+                · {formatRoleLabel(activeUser?.role)}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              disabled={loggingOut}
+              title="Logout"
+              aria-label="Logout"
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer disabled:opacity-50 shrink-0"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-68 shrink-0 fixed inset-y-0 left-0 z-30">
-        {sidebarContent}
+      {/* Desktop Collapsible Sidebar */}
+      <aside
+        aria-label="Dashboard sidebar"
+        className={cn(
+          'hidden lg:block shrink-0 fixed inset-y-0 left-0 z-30 transition-[width] duration-200 ease-out',
+          desktopCollapsed ? 'w-[76px]' : 'w-68'
+        )}
+      >
+        {renderSidebarContent(desktopCollapsed, false)}
+
+        {/* Edge Collapse / Expand Handle */}
+        <button
+          type="button"
+          onClick={toggleDesktopSidebar}
+          aria-expanded={!desktopCollapsed}
+          aria-label={
+            desktopCollapsed ? 'Expand menu drawer' : 'Collapse menu drawer'
+          }
+          title={
+            desktopCollapsed
+              ? 'Expand menu drawer (Ctrl+B)'
+              : 'Collapse menu drawer (Ctrl+B)'
+          }
+          className="hidden lg:flex absolute -right-3.5 top-20 z-40 h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-md hover:border-teal-400 hover:text-teal-700 transition-colors cursor-pointer"
+        >
+          {desktopCollapsed ? (
+            <ChevronRight className="h-4 w-4" />
+          ) : (
+            <ChevronLeft className="h-4 w-4" />
+          )}
+        </button>
       </aside>
 
-      {/* Mobile Drawer */}
-      {sidebarOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs"
-            onClick={() => setSidebarOpen(false)}
-          />
-          <div className="relative z-10 w-72 max-w-[85vw] h-full">
-            {sidebarContent}
-          </div>
+      {/* Mobile Slide-Over Drawer */}
+      <div
+        className={cn(
+          'fixed inset-0 z-50 lg:hidden transition-opacity duration-200',
+          mobileDrawerOpen
+            ? 'opacity-100 pointer-events-auto'
+            : 'opacity-0 pointer-events-none'
+        )}
+        aria-hidden={!mobileDrawerOpen}
+      >
+        <div
+          className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs"
+          onClick={() => setMobileDrawerOpen(false)}
+        />
+        <div
+          className={cn(
+            'relative z-10 w-72 max-w-[85vw] h-full shadow-2xl transition-transform duration-200 ease-out',
+            mobileDrawerOpen ? 'translate-x-0' : '-translate-x-full'
+          )}
+        >
+          {renderSidebarContent(false, true)}
         </div>
-      )}
+      </div>
 
       {/* Main Content */}
-      <div className="flex-1 lg:pl-68 flex flex-col min-w-0">
+      <div
+        className={cn(
+          'flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ease-out',
+          desktopCollapsed ? 'lg:pl-[76px]' : 'lg:pl-68'
+        )}
+      >
         <header className="sticky top-0 z-20 h-16 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
+            {/* Mobile Drawer Trigger */}
             <button
               type="button"
-              onClick={() => setSidebarOpen(true)}
-              className="lg:hidden rounded-xl p-2 text-slate-600 hover:bg-slate-100 cursor-pointer"
+              onClick={() => setMobileDrawerOpen(true)}
+              aria-expanded={mobileDrawerOpen}
               aria-label="Open navigation"
+              className="lg:hidden rounded-xl p-2 text-slate-600 hover:bg-slate-100 cursor-pointer"
             >
               <Menu className="h-5 w-5" />
+            </button>
+
+            {/* Desktop Collapse / Expand Trigger */}
+            <button
+              type="button"
+              onClick={toggleDesktopSidebar}
+              aria-expanded={!desktopCollapsed}
+              aria-label={
+                desktopCollapsed
+                  ? 'Expand navigation drawer'
+                  : 'Collapse navigation drawer'
+              }
+              title={
+                desktopCollapsed
+                  ? 'Expand menu (Ctrl+B)'
+                  : 'Collapse menu (Ctrl+B)'
+              }
+              className="hidden lg:inline-flex items-center justify-center rounded-xl border border-slate-200 bg-slate-50/80 p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer"
+            >
+              {desktopCollapsed ? (
+                <PanelLeftOpen className="h-4 w-4 text-teal-700" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" />
+              )}
             </button>
 
             <div className="min-w-0">
@@ -439,11 +638,6 @@ export function DashboardShell({
 
           {!managementLocked && (
             <div className="flex items-center gap-2 shrink-0">
-              <Link href="/status" className="hidden sm:inline-flex">
-                <Button variant="outline" size="sm">
-                  Public Queue
-                </Button>
-              </Link>
               <Button
                 size="sm"
                 className="whitespace-nowrap"
@@ -521,20 +715,33 @@ export function DashboardShell({
               )}
 
               <div className="flex flex-wrap gap-3 pt-1">
-                <Link href={selectedBackendClinic ? `/clinic-status?clinic=${encodeURIComponent(selectedBackendClinic.id)}` : '/register-clinic'}>
-                  <Button size="md" rightIcon={<ArrowRight className="h-4 w-4" />}>
-                    {selectedBackendClinic ? 'View Application Status' : 'Register Clinic'}
+                {!selectedBackendClinic && (
+                  <Link href="/register-clinic">
+                    <Button size="md" rightIcon={<ArrowRight className="h-4 w-4" />}>
+                      Register Clinic
+                    </Button>
+                  </Link>
+                )}
+                {isClinicAwaitingOtpActivation(selectedBackendClinic) ? (
+                  <Button
+                    size="md"
+                    isLoading={refreshingClinics}
+                    onClick={() => void loadBackendClinics(true)}
+                    rightIcon={<ArrowRight className="h-4 w-4" />}
+                  >
+                    Activate Clinic Now
                   </Button>
-                </Link>
-                <Button
-                  variant="secondary"
-                  size="md"
-                  isLoading={refreshingClinics}
-                  onClick={() => void loadBackendClinics(true)}
-                  leftIcon={<RefreshCw className="h-4 w-4" />}
-                >
-                  Check Status
-                </Button>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    isLoading={refreshingClinics}
+                    onClick={() => void loadBackendClinics(true)}
+                    leftIcon={<RefreshCw className="h-4 w-4" />}
+                  >
+                    Check Status
+                  </Button>
+                )}
               </div>
             </div>
           ) : (

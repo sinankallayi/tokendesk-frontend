@@ -28,7 +28,7 @@ async function DashboardAuthGate({ children }: { children: React.ReactNode }) {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    redirect('/login?next=/dashboard');
+    redirect('/login?next=/clinicdashboard');
   }
 
   const { data: profileRow, error: profileError } = await supabase
@@ -41,9 +41,9 @@ async function DashboardAuthGate({ children }: { children: React.ReactNode }) {
     redirect('/login');
   }
 
-  // Patients ('user') cannot access clinic/staff dashboard routes.
+  // Normal users ('user') stay on the main public site rather than clinic dashboard.
   if (!isDashboardRole(profileRow.role)) {
-    redirect('/status');
+    redirect('/');
   }
 
   const initialUser: Profile = {

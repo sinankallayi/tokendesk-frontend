@@ -10,7 +10,7 @@ export default function RegisterPage() {
       <Suspense
         fallback={<div className="flex flex-1 items-center justify-center p-6"><FormPanelSkeleton /></div>}
       >
-        <OtpAuthScreen defaultMode="register" />
+        <OtpAuthScreen />
       </Suspense>
     </div>
   );

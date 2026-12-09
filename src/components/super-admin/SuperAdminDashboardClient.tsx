@@ -72,13 +72,14 @@ export function SuperAdminDashboardClient() {
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('pending');
   const [searchQuery, setSearchQuery] = useState('');
   const [clinics, setClinics] = useState<BackendClinicRecord[]>([]);
-  const [counts, setCounts] = useState<AdminApprovalCounts>({
+  const [serverCounts, setServerCounts] = useState<AdminApprovalCounts>({
     pending: 0,
     approved: 0,
     rejected: 0,
     all: 0,
   });
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyClinicId, setBusyClinicId] = useState<string | null>(null);
   const [rejectionReasons, setRejectionReasons] = useState<Record<string, string>>({});
@@ -90,21 +91,27 @@ export function SuperAdminDashboardClient() {
   const isSuperAdmin = currentUser?.role === 'super_admin';
 
   const loadApprovals = useCallback(
-    async (status: FilterStatus) => {
+    async (background = false) => {
       if (!isSuperAdmin) {
         setIsLoading(false);
         return;
       }
-      setIsLoading(true);
+      if (background) {
+        setIsRefreshing(true);
+      } else {
+        setIsLoading(true);
+      }
       setError(null);
       try {
-        const res = await fetchAdminClinicApprovalsWithCounts(status);
+        // Fetch all statuses once so switching tabs filters instantaneously in memory.
+        const res = await fetchAdminClinicApprovalsWithCounts('all');
         setClinics(res.clinics);
-        setCounts(res.counts);
+        setServerCounts(res.counts);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load clinic approvals.');
       } finally {
         setIsLoading(false);
+        setIsRefreshing(false);
       }
     },
     [isSuperAdmin]
@@ -112,13 +119,36 @@ export function SuperAdminDashboardClient() {
 
   useEffect(() => {
     if (!isHydrated) return;
-    void loadApprovals(filterStatus);
-  }, [isHydrated, filterStatus, loadApprovals]);
+    const timer = window.setTimeout(() => {
+      void loadApprovals(false);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [isHydrated, loadApprovals]);
+
+  const counts = useMemo<AdminApprovalCounts>(() => {
+    if (isLoading && clinics.length === 0) return serverCounts;
+    const derived: AdminApprovalCounts = {
+      pending: 0,
+      approved: 0,
+      rejected: 0,
+      all: clinics.length,
+    };
+    for (const c of clinics) {
+      if (c.approval_status === 'pending') derived.pending += 1;
+      else if (c.approval_status === 'approved') derived.approved += 1;
+      else if (c.approval_status === 'rejected') derived.rejected += 1;
+    }
+    return derived;
+  }, [clinics, isLoading, serverCounts]);
 
   const filteredClinics = useMemo(() => {
+    const statusFiltered =
+      filterStatus === 'all'
+        ? clinics
+        : clinics.filter((c) => c.approval_status === filterStatus);
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return clinics;
-    return clinics.filter((c) => {
+    if (!q) return statusFiltered;
+    return statusFiltered.filter((c) => {
       const fields = [
         c.clinic_name,
         c.clinic_type,
@@ -135,7 +165,7 @@ export function SuperAdminDashboardClient() {
       ];
       return fields.some((f) => typeof f === 'string' && f.toLowerCase().includes(q));
     });
-  }, [clinics, searchQuery]);
+  }, [clinics, filterStatus, searchQuery]);
 
   const handleApprove = async (clinic: BackendClinicRecord) => {
     setBusyClinicId(clinic.id);
@@ -145,15 +175,8 @@ export function SuperAdminDashboardClient() {
         record_type: clinic.record_type,
       });
       setClinics((prev) =>
-        filterStatus === 'pending'
-          ? prev.filter((item) => item.id !== clinic.id)
-          : prev.map((item) => (item.id === clinic.id ? updated : item))
+        prev.map((item) => (item.id === clinic.id ? updated : item))
       );
-      setCounts((prev) => ({
-        ...prev,
-        pending: Math.max(0, prev.pending - 1),
-        approved: prev.approved + 1,
-      }));
       if (selectedApplication?.id === clinic.id) {
         setSelectedApplication(updated);
       }
@@ -192,15 +215,8 @@ export function SuperAdminDashboardClient() {
         record_type: clinic.record_type,
       });
       setClinics((prev) =>
-        filterStatus === 'pending'
-          ? prev.filter((item) => item.id !== clinic.id)
-          : prev.map((item) => (item.id === clinic.id ? updated : item))
+        prev.map((item) => (item.id === clinic.id ? updated : item))
       );
-      setCounts((prev) => ({
-        ...prev,
-        pending: Math.max(0, prev.pending - 1),
-        rejected: prev.rejected + 1,
-      }));
       if (selectedApplication?.id === clinic.id) {
         setSelectedApplication(updated);
       }
@@ -238,7 +254,6 @@ export function SuperAdminDashboardClient() {
     try {
       await archiveApprovedClinicRequest(clinic, deleteConfirmation.trim());
       setClinics((prev) => prev.filter((item) => item.id !== clinic.id));
-      setCounts((prev) => ({ ...prev, approved: Math.max(0, prev.approved - 1), all: Math.max(0, prev.all - 1) }));
       if (selectedApplication?.id === clinic.id) setSelectedApplication(null);
       setClinicToDelete(null);
       setDeleteConfirmation('');
@@ -284,8 +299,8 @@ export function SuperAdminDashboardClient() {
         <Button
           variant="secondary"
           size="sm"
-          onClick={() => void loadApprovals(filterStatus)}
-          isLoading={isLoading}
+          onClick={() => void loadApprovals(clinics.length > 0)}
+          isLoading={isLoading || isRefreshing}
           leftIcon={<RefreshCw className="h-4 w-4" />}
         >
           Refresh List

@@ -4,8 +4,6 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Activity,
-  Home,
   LogOut,
   Menu,
   ShieldCheck,
@@ -49,8 +47,12 @@ export function SuperAdminShell({
         title: 'Signed Out',
         description: 'Super Admin session ended.',
       });
-      router.replace('/login');
-      router.refresh();
+      if (typeof window !== 'undefined') {
+        window.location.replace('/login');
+      } else {
+        router.replace('/login');
+        router.refresh();
+      }
     } finally {
       setLoggingOut(false);
     }
@@ -59,7 +61,7 @@ export function SuperAdminShell({
   const sidebarContent = (
     <div className="flex h-full flex-col bg-slate-950 text-slate-200">
       <div className="flex h-16 items-center justify-between px-5 border-b border-slate-800/80">
-        <BrandMark href="/" size="sm" inverted />
+        <BrandMark href="/super-admin" size="sm" inverted />
         <button
           type="button"
           onClick={() => setSidebarOpen(false)}
@@ -68,16 +70,6 @@ export function SuperAdminShell({
         >
           <X className="h-5 w-5" />
         </button>
-      </div>
-
-      <div className="px-4 py-4 border-b border-slate-800/80 space-y-2">
-        <div className="flex items-center gap-2 text-xs font-bold text-teal-400 uppercase tracking-wider">
-          <ShieldCheck className="h-4 w-4 shrink-0" />
-          Platform Governance
-        </div>
-        <p className="text-xs text-slate-400 leading-relaxed">
-          Review pending clinic applications, inspect facility details, and control workspace activation.
-        </p>
       </div>
 
       <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
@@ -100,30 +92,6 @@ export function SuperAdminShell({
               <span>Clinic Applications</span>
             </Link>
           </nav>
-        </div>
-
-        <div>
-          <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
-            Navigation
-          </p>
-          <div className="space-y-1">
-            <Link
-              href="/"
-              onClick={() => setSidebarOpen(false)}
-              className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-900 hover:text-white transition-colors"
-            >
-              <Home className="h-4 w-4 text-teal-400" />
-              Home
-            </Link>
-            <Link
-              href="/status"
-              onClick={() => setSidebarOpen(false)}
-              className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-900 hover:text-white transition-colors"
-            >
-              <Activity className="h-4 w-4 text-emerald-400" />
-              Live Queue Display
-            </Link>
-          </div>
         </div>
       </div>
 

@@ -113,40 +113,27 @@ export function ProfileDropdown({
 
           <div className="py-1.5 space-y-0.5">
             {isClinicUser ? (
-              <>
-                {user.role === 'super_admin' ? (
-                  <Link
-                    href="/super-admin"
-                    role="menuitem"
-                    onClick={() => setOpen(false)}
-                    className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900"
-                  >
-                    <LayoutDashboard className="h-4 w-4 text-teal-600" />
-                    Super Admin Dashboard
-                  </Link>
-                ) : (
-                  <Link
-                    href="/dashboard"
-                    role="menuitem"
-                    onClick={() => setOpen(false)}
-                    className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900"
-                  >
-                    <LayoutDashboard className="h-4 w-4 text-teal-600" />
-                    Clinic Portal
-                  </Link>
-                )}
-                {user.role !== 'doctor' && user.role !== 'super_admin' && (
-                  <Link
-                    href="/clinic-status"
-                    role="menuitem"
-                    onClick={() => setOpen(false)}
-                    className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900"
-                  >
-                    <Activity className="h-4 w-4 text-amber-600" />
-                    Application Status
-                  </Link>
-                )}
-              </>
+              user.role === 'super_admin' ? (
+                <Link
+                  href="/super-admin"
+                  role="menuitem"
+                  onClick={() => setOpen(false)}
+                  className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+                >
+                  <LayoutDashboard className="h-4 w-4 text-teal-600" />
+                  Super Admin Dashboard
+                </Link>
+              ) : (
+                <Link
+                  href="/clinicdashboard"
+                  role="menuitem"
+                  onClick={() => setOpen(false)}
+                  className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+                >
+                  <LayoutDashboard className="h-4 w-4 text-teal-600" />
+                  Clinic Portal
+                </Link>
+              )
             ) : (
               <>
                 <Link

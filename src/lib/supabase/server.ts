@@ -1,14 +1,11 @@
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import type { Database, Profile } from '@/types/database';
-import { isSupabaseConfigured } from './client';
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? '';
-const supabasePublicKey = (
-  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
-  ''
-).trim();
+import {
+  isLiveAuthEnabled,
+  supabasePublicKey,
+  supabaseUrl,
+} from './config.ts';
 
 export async function createServerSupabaseClient() {
   const cookieStore = await cookies();
@@ -32,7 +29,7 @@ export async function createServerSupabaseClient() {
 }
 
 export async function getServerAuthenticatedProfile(): Promise<Profile | null> {
-  if (!isSupabaseConfigured || process.env.NEXT_PUBLIC_USE_MOCK_DATA === 'true') {
+  if (!isLiveAuthEnabled) {
     return null;
   }
 
