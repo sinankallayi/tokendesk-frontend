@@ -2,46 +2,91 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
-  Activity,
   Building2,
-  CalendarPlus,
-  LayoutDashboard,
+  LogOut,
   Menu,
+  Phone,
   X,
 } from 'lucide-react';
+import { useAppState } from '@/context/AppStateContext';
+import {
+  getPrimaryNavItems,
+  getUserMobileDisplay,
+  isClinicPortalViewer,
+  resolveNavViewerKind,
+} from '@/lib/navigation/nav-config';
+import { REGISTER_CLINIC_LOGIN_HREF } from '@/lib/clinics/clinic-approval';
+import { dataService } from '@/lib/services/dataService';
+import { formatRoleLabel } from '@/types/database';
 import { BrandMark } from './BrandMark';
+import { ProfileDropdown } from './ProfileDropdown';
+import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { useToast } from '@/components/ui/ToastProvider';
 import { cn } from '@/lib/utils';
+import type { Profile } from '@/types/database';
 
-const NAV_LINKS = [
-  { href: '/#features', label: 'Features', icon: Activity },
-  { href: '/book', label: 'Book Token', icon: CalendarPlus },
-  { href: '/status', label: 'Live Queue', icon: Activity },
-  { href: '/dashboard', label: 'Clinic Portal', icon: LayoutDashboard },
-];
+function isNavItemActive(href: string, pathname: string): boolean {
+  if (href === '/') return pathname === '/';
+  if (href.startsWith('/#')) return false;
+  if (href === '/dashboard') return pathname === '/dashboard';
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
 
-export function PublicNavbar() {
+export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | null }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { currentUser, isHydrated, logoutUser } = useAppState();
+  const { showToast } = useToast();
+
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const activeUser = isHydrated ? currentUser : initialUser;
+  const viewerKind = resolveNavViewerKind(activeUser);
+  const navItems = getPrimaryNavItems(viewerKind);
+  const isClinicUser = isClinicPortalViewer(viewerKind);
+  const canManageClinics = viewerKind === 'clinic_owner';
+  const portalHref = viewerKind === 'super_admin' ? '/super-admin' : '/dashboard';
+  const portalLabel = viewerKind === 'super_admin' ? 'Super Admin' : 'Open Portal';
+
+  const handleLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await dataService.signOut();
+      await fetch('/auth/signout', { method: 'POST' });
+      logoutUser();
+      setMobileOpen(false);
+      showToast({
+        variant: 'info',
+        title: 'Signed Out',
+        description: 'You have been logged out.',
+      });
+      router.replace('/login');
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
+  };
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between gap-4">
           <BrandMark />
 
-          <nav className="hidden md:flex items-center gap-1">
-            {NAV_LINKS.map((item) => {
-              const active =
-                item.href !== '/#features' && pathname.startsWith(item.href);
+          <nav className="hidden md:flex items-center gap-1" aria-label="Main navigation">
+            {navItems.map((item) => {
+              const active = isNavItemActive(item.href, pathname);
               return (
                 <Link
-                  key={item.href}
+                  key={item.id}
                   href={item.href}
                   className={cn(
-                    'px-3.5 py-2 rounded-xl text-sm font-semibold transition-colors',
+                    'px-3.5 py-2 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap',
                     active
                       ? 'bg-teal-50 text-teal-800'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
@@ -54,23 +99,52 @@ export function PublicNavbar() {
           </nav>
 
           <div className="hidden md:flex items-center gap-2.5">
-            <Link href="/login">
-              <Button variant="ghost" size="sm">
-                Login / OTP
-              </Button>
-            </Link>
-            <Link href="/register-clinic">
-              <Button
-                variant="outline"
-                size="sm"
-                leftIcon={<Building2 className="h-3.5 w-3.5" />}
-              >
-                Register Clinic
-              </Button>
-            </Link>
-            <Link href="/book">
-              <Button size="sm">Book Token</Button>
-            </Link>
+            {activeUser ? (
+              <>
+                {canManageClinics && (
+                  <Link href="/register-clinic">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      leftIcon={<Building2 className="h-3.5 w-3.5" />}
+                    >
+                      Register Clinic
+                    </Button>
+                  </Link>
+                )}
+                {isClinicUser && (
+                  <Link href={portalHref}>
+                    <Button size="sm">{portalLabel}</Button>
+                  </Link>
+                )}
+                <ProfileDropdown
+                  user={activeUser}
+                  viewerKind={viewerKind}
+                  onLogout={handleLogout}
+                  loggingOut={loggingOut}
+                />
+              </>
+            ) : (
+              <>
+                <Link href="/login">
+                  <Button variant="ghost" size="sm">
+                    Login
+                  </Button>
+                </Link>
+                <Link href={REGISTER_CLINIC_LOGIN_HREF}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    leftIcon={<Building2 className="h-3.5 w-3.5" />}
+                  >
+                    Register Clinic
+                  </Button>
+                </Link>
+                <Link href="/book">
+                  <Button size="sm">Book Token</Button>
+                </Link>
+              </>
+            )}
           </div>
 
           <button
@@ -86,16 +160,32 @@ export function PublicNavbar() {
 
       {mobileOpen && (
         <div className="md:hidden border-t border-slate-200 bg-white px-4 py-4 space-y-2 animate-fade-in-up">
-          {NAV_LINKS.map((item) => {
-            const active =
-              item.href !== '/#features' && pathname.startsWith(item.href);
+          {activeUser && (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-3 mb-2 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-bold text-slate-900 truncate">
+                  {activeUser.full_name}
+                </p>
+                <Badge variant={isClinicUser ? 'teal' : 'sky'}>
+                  {formatRoleLabel(activeUser.role)}
+                </Badge>
+              </div>
+              <p className="flex items-center gap-1.5 text-xs text-slate-600 font-mono-token">
+                <Phone className="h-3.5 w-3.5 text-teal-600 shrink-0" />
+                {getUserMobileDisplay(activeUser)}
+              </p>
+            </div>
+          )}
+
+          {navItems.map((item) => {
+            const active = isNavItemActive(item.href, pathname);
             return (
               <Link
-                key={item.href}
+                key={item.id}
                 href={item.href}
                 onClick={() => setMobileOpen(false)}
                 className={cn(
-                  'block rounded-xl px-3.5 py-2.5 text-sm font-semibold',
+                  'block rounded-xl px-3.5 py-3 text-sm font-semibold',
                   active
                     ? 'bg-teal-50 text-teal-800'
                     : 'text-slate-700 hover:bg-slate-50'
@@ -105,18 +195,61 @@ export function PublicNavbar() {
               </Link>
             );
           })}
-          <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-2">
-            <Link href="/login" onClick={() => setMobileOpen(false)}>
-              <Button variant="outline" className="w-full" size="sm">
-                Login / OTP
+
+          {activeUser ? (
+            <div className="pt-2 border-t border-slate-100 space-y-2">
+              {isClinicUser && (
+                <Link
+                  href={portalHref}
+                  onClick={() => setMobileOpen(false)}
+                  className="block"
+                >
+                  <Button className="w-full" size="sm">
+                    {portalLabel}
+                  </Button>
+                </Link>
+              )}
+              {canManageClinics && (
+                <Link
+                  href="/register-clinic"
+                  onClick={() => setMobileOpen(false)}
+                  className="block"
+                >
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    size="sm"
+                    leftIcon={<Building2 className="h-3.5 w-3.5" />}
+                  >
+                    Register Clinic
+                  </Button>
+                </Link>
+              )}
+              <Button
+                variant="danger"
+                className="w-full"
+                size="sm"
+                isLoading={loggingOut}
+                onClick={handleLogout}
+                leftIcon={<LogOut className="h-3.5 w-3.5" />}
+              >
+                Logout
               </Button>
-            </Link>
-            <Link href="/register-clinic" onClick={() => setMobileOpen(false)}>
-              <Button className="w-full" size="sm">
-                Register Clinic
-              </Button>
-            </Link>
-          </div>
+            </div>
+          ) : (
+            <div className="pt-2 border-t border-slate-100 grid grid-cols-1 min-[360px]:grid-cols-2 gap-2">
+              <Link href="/login" onClick={() => setMobileOpen(false)}>
+                <Button variant="outline" className="w-full" size="sm">
+                  Login
+                </Button>
+              </Link>
+              <Link href={REGISTER_CLINIC_LOGIN_HREF} onClick={() => setMobileOpen(false)}>
+                <Button className="w-full" size="sm">
+                  Register Clinic
+                </Button>
+              </Link>
+            </div>
+          )}
         </div>
       )}
     </header>

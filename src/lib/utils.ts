@@ -1,6 +1,15 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { DAYS_OF_WEEK } from './constants';
+
+const DAY_SHORTS: Record<number, string> = {
+  1: 'Mon',
+  2: 'Tue',
+  3: 'Wed',
+  4: 'Thu',
+  5: 'Fri',
+  6: 'Sat',
+  7: 'Sun',
+};
 
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
@@ -106,7 +115,7 @@ export function formatDaysShort(days: number[]): string {
   return days
     .slice()
     .sort((a, b) => a - b)
-    .map((d) => DAYS_OF_WEEK.find((item) => item.value === d)?.short ?? '')
+    .map((d) => DAY_SHORTS[d] ?? '')
     .filter(Boolean)
     .join(', ');
 }

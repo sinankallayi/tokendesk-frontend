@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Activity,
@@ -20,6 +20,12 @@ import {
 } from 'lucide-react';
 import { useAppState } from '@/context/AppStateContext';
 import { TODAY_DATE_ISO } from '@/data/mock-data';
+import {
+  fetchPublicBookingDirectory,
+  type PublicBookingDirectory,
+} from '@/lib/bookings/public-directory';
+import { getRegisterClinicHref } from '@/lib/clinics/clinic-approval';
+import { dataService } from '@/lib/services/dataService';
 import { PublicNavbar } from '@/components/layout/PublicNavbar';
 import { PublicFooter } from '@/components/layout/PublicFooter';
 import { LiveQueueHeroWidget } from '@/components/landing/LiveQueueHeroWidget';
@@ -115,10 +121,94 @@ const CLINIC_STEPS = [
 ];
 
 export default function LandingPage() {
-  const { clinics, doctors, sessions, tokens } = useAppState();
+  const { clinics, doctors, sessions, bookings, currentUser } = useAppState();
+  const registerClinicHref = getRegisterClinicHref(Boolean(currentUser));
   const [flowMode, setFlowMode] = useState<'patients' | 'clinics'>('patients');
+  const isMockMode = dataService.isMockMode();
+  const [directory, setDirectory] = useState<PublicBookingDirectory | null>(null);
+
+  useEffect(() => {
+    if (isMockMode) return;
+    let active = true;
+    fetchPublicBookingDirectory()
+      .then((result) => {
+        if (active) setDirectory(result);
+      })
+      .catch(() => {
+        if (active) setDirectory(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isMockMode]);
 
   const steps = flowMode === 'patients' ? PATIENT_STEPS : CLINIC_STEPS;
+
+  const clinicCount = isMockMode ? clinics.length : (directory?.clinics.length ?? 0);
+  const doctorCount = isMockMode ? doctors.length : (directory?.doctors.length ?? 0);
+
+  const featuredClinics = useMemo(() => {
+    if (!isMockMode && directory) {
+      return directory.clinics.slice(0, 3).map((clinic) => {
+        const clinicDoctors = directory.doctors.filter(
+          (d) => d.clinic_id === clinic.id
+        );
+        const clinicSessions = directory.sessions.filter((s) =>
+          clinicDoctors.some((d) => d.id === s.doctor_id)
+        );
+        const nextDate = directory.dates.find((d) =>
+          clinicSessions.some((s) => s.id === d.session_id)
+        );
+        return {
+          id: clinic.id,
+          name: clinic.name,
+          typeLabel: 'Verified Clinic',
+          addressLabel: [clinic.address, clinic.city].filter(Boolean).join(', '),
+          hoursLabel: '',
+          docCount: clinicDoctors.length,
+          badgeLabel:
+            clinicSessions.length > 0
+              ? `${clinicSessions.length} Live OPD`
+              : 'Open',
+          queueLabel: nextDate?.next_token
+            ? `#${nextDate.next_token}`
+            : '—',
+          queueCaption: 'Next Token',
+          avgLabel: clinic.city ?? '—',
+          avgCaption: 'City',
+          href: `/book?clinic=${clinic.id}`,
+        };
+      });
+    }
+    return clinics.slice(0, 3).map((clinic) => {
+      const clinicDoctorIds = doctors
+        .filter((d) => d.clinic_id === clinic.id && d.is_active)
+        .map((d) => d.id);
+      const liveSessCount = sessions.filter(
+        (s) => clinicDoctorIds.includes(s.doctor_id) && s.is_active
+      ).length;
+      const waitingCount = bookings.filter(
+        (b) =>
+          clinicDoctorIds.includes(b.doctor_id ?? '') &&
+          b.session_date === TODAY_DATE_ISO &&
+          ['waiting', 'booked'].includes(b.booking_status)
+      ).length;
+      return {
+        id: clinic.id,
+        name: clinic.name,
+        typeLabel: clinic.type,
+        addressLabel: `${clinic.address}, ${clinic.city}`,
+        hoursLabel: `${formatTime12h(clinic.opening_time)} – ${formatTime12h(clinic.closing_time)}`,
+        docCount: clinicDoctorIds.length,
+        badgeLabel: liveSessCount > 0 ? `${liveSessCount} Live OPD` : 'Open',
+        queueLabel: String(waitingCount),
+        queueCaption: 'In Queue',
+        avgLabel: `${clinic.avg_consultation_minutes}m`,
+        avgCaption: 'Avg Turn',
+        href: `/book?clinic=${clinic.slug}`,
+      };
+    });
+  }, [isMockMode, directory, clinics, doctors, sessions, bookings]);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
@@ -130,7 +220,7 @@ export default function LandingPage() {
           <div className="absolute inset-0 bg-clinical-grid opacity-35 pointer-events-none" />
           <div className="absolute -top-32 right-0 h-96 w-96 rounded-full bg-teal-100/50 blur-3xl pointer-events-none" />
 
-          <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20">
+          <div className="relative mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
               {/* Left Copy */}
               <div className="lg:col-span-6 space-y-6">
@@ -146,7 +236,7 @@ export default function LandingPage() {
                   </span>
                 </h1>
 
-                <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-xl">
+                <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl">
                   TokenDesk connects patients and outpatient clinics with
                   real-time token booking, doctor session capacity controls, and
                   live queue tracking — powered by Next.js and Supabase
@@ -163,7 +253,7 @@ export default function LandingPage() {
                       Book a Token
                     </Button>
                   </Link>
-                  <Link href="/register-clinic">
+                  <Link href={registerClinicHref}>
                     <Button
                       variant="outline"
                       size="lg"
@@ -175,10 +265,10 @@ export default function LandingPage() {
                   </Link>
                 </div>
 
-                <div className="grid grid-cols-3 gap-4 pt-4 border-t border-slate-100 max-w-lg">
+                <div className="grid grid-cols-3 gap-4 pt-4 border-t border-slate-100 max-w-xl">
                   <div>
                     <p className="font-mono-token text-xl sm:text-2xl font-extrabold text-slate-900">
-                      {clinics.length}+
+                      {clinicCount}+
                     </p>
                     <p className="text-xs text-slate-500 font-medium">
                       Active Clinics
@@ -186,7 +276,7 @@ export default function LandingPage() {
                   </div>
                   <div>
                     <p className="font-mono-token text-xl sm:text-2xl font-extrabold text-slate-900">
-                      {doctors.length}
+                      {doctorCount}
                     </p>
                     <p className="text-xs text-slate-500 font-medium">
                       OPD Specialists
@@ -212,7 +302,7 @@ export default function LandingPage() {
         </section>
 
         {/* Quick Access to All Modules */}
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 -mt-6 relative z-10">
+        <section className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8 -mt-6 relative z-10">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             {[
               {
@@ -223,14 +313,14 @@ export default function LandingPage() {
                 badge: 'Patient',
               },
               {
-                href: '/status?token=A-014',
+                href: '/status',
                 title: 'Live Token Status',
                 desc: 'Real-time queue & turn timer',
                 icon: Activity,
                 badge: 'Live Feed',
               },
               {
-                href: '/register-clinic',
+                href: registerClinicHref,
                 title: 'Clinic Registration',
                 desc: 'Onboard clinic in 3 steps',
                 icon: Building2,
@@ -275,7 +365,7 @@ export default function LandingPage() {
         {/* Feature Bento Grid */}
         <section
           id="features"
-          className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 sm:py-20"
+          className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8 py-16 sm:py-20"
         >
           <div className="text-center max-w-2xl mx-auto mb-12">
             <Badge variant="teal">Built for Outpatient Precision</Badge>
@@ -315,7 +405,7 @@ export default function LandingPage() {
 
         {/* Interactive How It Works */}
         <section className="bg-white border-y border-slate-200/80 py-16">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
               <div>
                 <Badge variant="sky">Workflows</Badge>
@@ -372,7 +462,7 @@ export default function LandingPage() {
         </section>
 
         {/* Featured Live Clinics */}
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16">
+        <section className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8 py-16">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
             <div>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
@@ -390,89 +480,74 @@ export default function LandingPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {clinics.map((clinic) => {
-              const docCount = doctors.filter(
-                (d) => d.clinic_id === clinic.id && d.is_active
-              ).length;
-              const liveSessCount = sessions.filter(
-                (s) => s.clinic_id === clinic.id && s.status === 'live'
-              ).length;
-              const waitingCount = tokens.filter(
-                (t) =>
-                  t.clinic_id === clinic.id &&
-                  t.booking_date === TODAY_DATE_ISO &&
-                  ['waiting', 'checked_in'].includes(t.status)
-              ).length;
-
-              return (
-                <div
-                  key={clinic.id}
-                  className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col justify-between gap-5"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <Badge variant="emerald" dot pulse>
-                        {liveSessCount > 0
-                          ? `${liveSessCount} Live OPD`
-                          : 'Open'}
-                      </Badge>
-                      <span className="text-xs font-medium text-slate-500">
-                        {clinic.type}
-                      </span>
-                    </div>
-
-                    <h3 className="mt-3 text-base font-bold text-slate-900">
-                      {clinic.name}
-                    </h3>
-                    <p className="mt-1 text-xs text-slate-500 flex items-center gap-1">
-                      <MapPin className="h-3.5 w-3.5 text-teal-600 shrink-0" />
-                      {clinic.address}, {clinic.city}
-                    </p>
-
-                    <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-center border border-slate-100">
-                      <div>
-                        <p className="font-mono-token text-sm font-bold text-slate-900">
-                          {docCount}
-                        </p>
-                        <p className="text-[11px] text-slate-500">Doctors</p>
-                      </div>
-                      <div>
-                        <p className="font-mono-token text-sm font-bold text-slate-900">
-                          {waitingCount}
-                        </p>
-                        <p className="text-[11px] text-slate-500">In Queue</p>
-                      </div>
-                      <div>
-                        <p className="font-mono-token text-sm font-bold text-teal-700">
-                          {clinic.avg_consultation_minutes}m
-                        </p>
-                        <p className="text-[11px] text-slate-500">Avg Turn</p>
-                      </div>
-                    </div>
+            {featuredClinics.map((clinic) => (
+              <div
+                key={clinic.id}
+                className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col justify-between gap-5"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge variant="emerald" dot pulse>
+                      {clinic.badgeLabel}
+                    </Badge>
+                    <span className="text-xs font-medium text-slate-500">
+                      {clinic.typeLabel}
+                    </span>
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
-                    <span className="text-xs text-slate-500">
-                      {formatTime12h(clinic.opening_time)} –{' '}
-                      {formatTime12h(clinic.closing_time)}
-                    </span>
-                    <Link href={`/book?clinic=${clinic.slug}`}>
-                      <Button
-                        size="sm"
-                        rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
-                      >
-                        Book Token
-                      </Button>
-                    </Link>
+                  <h3 className="mt-3 text-base font-bold text-slate-900">
+                    {clinic.name}
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500 flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5 text-teal-600 shrink-0" />
+                    {clinic.addressLabel}
+                  </p>
+
+                  <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-center border border-slate-100">
+                    <div>
+                      <p className="font-mono-token text-sm font-bold text-slate-900">
+                        {clinic.docCount}
+                      </p>
+                      <p className="text-[11px] text-slate-500">Doctors</p>
+                    </div>
+                    <div>
+                      <p className="font-mono-token text-sm font-bold text-slate-900">
+                        {clinic.queueLabel}
+                      </p>
+                      <p className="text-[11px] text-slate-500">{clinic.queueCaption}</p>
+                    </div>
+                    <div>
+                      <p className="font-mono-token text-sm font-bold text-teal-700">
+                        {clinic.avgLabel}
+                      </p>
+                      <p className="text-[11px] text-slate-500">{clinic.avgCaption}</p>
+                    </div>
                   </div>
                 </div>
-              );
-            })}
+
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                  <span className="text-xs text-slate-500">{clinic.hoursLabel}</span>
+                  <Link href={clinic.href}>
+                    <Button
+                      size="sm"
+                      rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
+                    >
+                      Book Token
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+            ))}
+            {featuredClinics.length === 0 && (
+              <p className="text-sm text-slate-500 md:col-span-3">
+                No verified clinics are accepting tokens right now. Check back soon or register your clinic.
+              </p>
+            )}
           </div>
         </section>
 
         {/* Bottom CTA Banner */}
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pb-16">
+        <section className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8 pb-16">
           <div className="rounded-3xl bg-slate-950 px-6 py-10 sm:px-12 sm:py-12 text-white flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
             <div className="max-w-2xl space-y-2.5">
               <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-teal-400">
@@ -488,7 +563,7 @@ export default function LandingPage() {
               </p>
             </div>
             <div className="flex flex-wrap gap-3 shrink-0">
-              <Link href="/register-clinic">
+              <Link href={registerClinicHref}>
                 <Button size="lg">Register Clinic</Button>
               </Link>
               <Link href="/dashboard">

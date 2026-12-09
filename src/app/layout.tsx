@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import { AppStateProvider } from '@/context/AppStateContext';
 import { ToastProvider } from '@/components/ui/ToastProvider';
@@ -22,6 +22,11 @@ export const metadata: Metadata = {
     'Modern outpatient token booking, doctor session configuration, and live queue tracking platform built with Next.js, TypeScript, Tailwind CSS, and Supabase.',
 };
 
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -32,7 +37,7 @@ export default function RootLayout({
       lang="en"
       className={`${plusJakarta.variable} ${jetbrainsMono.variable} h-full`}
     >
-      <body className="min-h-full flex flex-col bg-[#F8FAFC] text-slate-900 antialiased">
+      <body className="min-h-full flex flex-col overflow-x-clip bg-[#F8FAFC] text-slate-900 antialiased">
         <ToastProvider>
           <AppStateProvider>{children}</AppStateProvider>
         </ToastProvider>

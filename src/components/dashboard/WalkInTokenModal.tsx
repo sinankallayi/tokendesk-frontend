@@ -3,9 +3,9 @@
 import React, { useMemo, useState } from 'react';
 import { TicketCheck } from 'lucide-react';
 import { useAppState } from '@/context/AppStateContext';
-import { TODAY_DATE_ISO } from '@/data/mock-data';
+import { todayLocalIso } from '@/lib/clinics/clinic-team';
 import { formatTime12h } from '@/lib/utils';
-import type { PatientGender, VisitType } from '@/types/database';
+import type { BookingType, PatientGender } from '@/types/database';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -25,7 +25,13 @@ function WalkInFormInner({
   onClose: () => void;
   defaultDoctorId?: string;
 }) {
-  const { activeClinicId, doctors, sessions, bookToken } = useAppState();
+  const {
+    activeClinicId,
+    doctors,
+    sessions,
+    sessionDates,
+    bookToken,
+  } = useAppState();
   const { showToast } = useToast();
 
   const clinicDoctors = useMemo(
@@ -43,36 +49,50 @@ function WalkInFormInner({
 
   const [doctorId, setDoctorId] = useState(initialDoc);
   const [selectedSessionId, setSelectedSessionId] = useState('');
+  const [selectedSessionDateId, setSelectedSessionDateId] = useState('');
+  const [bookingType, setBookingType] =
+    useState<Exclude<BookingType, 'online'>>('walk_in');
   const [patientName, setPatientName] = useState('');
   const [patientPhone, setPatientPhone] = useState('+91 ');
-  const [patientAge, setPatientAge] = useState('34');
   const [patientGender, setPatientGender] = useState<PatientGender>('Female');
-  const [visitType, setVisitType] = useState<VisitType>('new');
-  const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const doctorSessions = useMemo(
     () =>
-      sessions.filter(
-        (s) =>
-          s.clinic_id === activeClinicId &&
-          s.doctor_id === doctorId &&
-          s.is_active
-      ),
-    [sessions, activeClinicId, doctorId]
+      sessions.filter((s) => s.doctor_id === doctorId && s.is_active),
+    [sessions, doctorId]
   );
 
   const effectiveSessionId = doctorSessions.some(
     (s) => s.id === selectedSessionId
   )
     ? selectedSessionId
-    : (doctorSessions.find((s) => s.status === 'live') ?? doctorSessions[0])
-        ?.id ?? '';
+    : doctorSessions[0]?.id ?? '';
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const sessionDateOptions = useMemo(() => {
+    const today = todayLocalIso();
+    return sessionDates
+      .filter(
+        (d) =>
+          d.session_id === effectiveSessionId &&
+          d.is_enabled &&
+          d.session_date >= today
+      )
+      .sort((a, b) => a.session_date.localeCompare(b.session_date));
+  }, [sessionDates, effectiveSessionId]);
+
+  const effectiveSessionDateId = sessionDateOptions.some(
+    (d) => d.id === selectedSessionDateId
+  )
+    ? selectedSessionDateId
+    : (sessionDateOptions.find((d) => d.session_date === todayLocalIso()) ??
+        sessionDateOptions[0])?.id ?? '';
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!doctorId || !effectiveSessionId) {
-      setError('Select a doctor and active OPD session first.');
+    if (!doctorId || !effectiveSessionId || !effectiveSessionDateId) {
+      setError('Select a doctor, active session, and enabled session date first.');
       return;
     }
     if (patientName.trim().length < 2) {
@@ -83,35 +103,28 @@ function WalkInFormInner({
       setError('Please enter a valid 10-digit phone number.');
       return;
     }
-    const ageNum = Number(patientAge);
-    if (!ageNum || ageNum < 1 || ageNum > 120) {
-      setError('Enter a valid age between 1 and 120.');
-      return;
+
+    setSaving(true);
+    setError('');
+    try {
+      const created = await bookToken({
+        session_date_id: effectiveSessionDateId,
+        booking_type: bookingType,
+        patient_name: patientName,
+        patient_phone: patientPhone,
+        patient_gender: patientGender,
+      });
+      showToast({
+        variant: 'success',
+        title: `Token #${created.token_number} Issued`,
+        description: `${created.patient_name ?? patientName} added to the live queue.`,
+      });
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to issue token.');
+    } finally {
+      setSaving(false);
     }
-
-    const created = bookToken({
-      clinic_id: activeClinicId,
-      doctor_id: doctorId,
-      session_id: effectiveSessionId,
-      patient_name: patientName,
-      patient_phone: patientPhone,
-      patient_age: ageNum,
-      patient_gender: patientGender,
-      visit_type: visitType,
-      notes,
-      booking_date: TODAY_DATE_ISO,
-      source: 'walk_in',
-    });
-
-    showToast({
-      variant: 'success',
-      title: `Walk-in Token ${created.token_code} Issued`,
-      description: `${created.patient_name} checked in for ${formatTime12h(
-        created.estimated_time
-      )} estimated turn.`,
-    });
-
-    onClose();
   };
 
   return (
@@ -122,6 +135,28 @@ function WalkInFormInner({
         </div>
       )}
 
+      <div className="grid grid-cols-2 gap-2">
+        {(
+          [
+            { value: 'walk_in', label: 'Walk-in at clinic' },
+            { value: 'phone', label: 'Phone booking' },
+          ] as const
+        ).map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            onClick={() => setBookingType(option.value)}
+            className={`rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer ${
+              bookingType === option.value
+                ? 'border-teal-600 bg-teal-50 text-teal-800'
+                : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <Select
           label="Consulting Doctor"
@@ -130,11 +165,12 @@ function WalkInFormInner({
           onChange={(e) => {
             setDoctorId(e.target.value);
             setSelectedSessionId('');
+            setSelectedSessionDateId('');
           }}
         >
           {clinicDoctors.map((doc) => (
             <option key={doc.id} value={doc.id}>
-              {doc.full_name} ({doc.specialty})
+              {doc.full_name} ({doc.specialization ?? 'General'})
             </option>
           ))}
         </Select>
@@ -143,20 +179,39 @@ function WalkInFormInner({
           label="OPD Session"
           required
           value={effectiveSessionId}
-          onChange={(e) => setSelectedSessionId(e.target.value)}
+          onChange={(e) => {
+            setSelectedSessionId(e.target.value);
+            setSelectedSessionDateId('');
+          }}
         >
           {doctorSessions.length === 0 ? (
             <option value="">No active sessions</option>
           ) : (
             doctorSessions.map((sess) => (
               <option key={sess.id} value={sess.id}>
-                {sess.name} ({sess.token_prefix}-series ·{' '}
-                {formatTime12h(sess.start_time)})
+                {sess.session_name} ({formatTime12h(sess.start_time)})
               </option>
             ))
           )}
         </Select>
       </div>
+
+      <Select
+        label="Session Date"
+        required
+        value={effectiveSessionDateId}
+        onChange={(e) => setSelectedSessionDateId(e.target.value)}
+      >
+        {sessionDateOptions.length === 0 ? (
+          <option value="">No enabled upcoming dates — add one in Sessions</option>
+        ) : (
+          sessionDateOptions.map((date) => (
+            <option key={date.id} value={date.id}>
+              {date.session_date} · limit {date.token_limit}
+            </option>
+          ))
+        )}
+      </Select>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <Input
@@ -175,53 +230,27 @@ function WalkInFormInner({
         />
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
-        <Input
-          label="Age"
-          type="number"
-          min={1}
-          max={120}
-          required
-          value={patientAge}
-          onChange={(e) => setPatientAge(e.target.value)}
-        />
-        <Select
-          label="Gender"
-          value={patientGender}
-          onChange={(e) => setPatientGender(e.target.value as PatientGender)}
-        >
-          <option value="Female">Female</option>
-          <option value="Male">Male</option>
-          <option value="Other">Other</option>
-        </Select>
-        <Select
-          label="Visit Type"
-          value={visitType}
-          onChange={(e) => setVisitType(e.target.value as VisitType)}
-        >
-          <option value="new">New Visit</option>
-          <option value="follow_up">Follow-up</option>
-          <option value="priority">Priority</option>
-        </Select>
-      </div>
-
-      <Input
-        label="Triage / Reason Note"
-        placeholder="Optional complaint or vitals note"
-        value={notes}
-        onChange={(e) => setNotes(e.target.value)}
-      />
+      <Select
+        label="Gender"
+        value={patientGender}
+        onChange={(e) => setPatientGender(e.target.value as PatientGender)}
+      >
+        <option value="Female">Female</option>
+        <option value="Male">Male</option>
+        <option value="Other">Other</option>
+      </Select>
 
       <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
-        <Button variant="outline" onClick={onClose}>
+        <Button variant="outline" onClick={onClose} disabled={saving}>
           Cancel
         </Button>
         <Button
           type="submit"
           leftIcon={<TicketCheck className="h-4 w-4" />}
-          disabled={doctorSessions.length === 0}
+          disabled={sessionDateOptions.length === 0}
+          isLoading={saving}
         >
-          Issue & Check In Token
+          Issue Token
         </Button>
       </div>
     </form>
@@ -237,8 +266,8 @@ export function WalkInTokenModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Issue Walk-In Token"
-      description="Register an in-clinic patient directly into today's live OPD queue."
+      title="Issue Walk-In / Phone Token"
+      description="Registers the patient into a live session date via the secure booking service."
     >
       {open && (
         <WalkInFormInner

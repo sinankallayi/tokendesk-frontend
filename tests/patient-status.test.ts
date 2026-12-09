@@ -1,0 +1,221 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import {
+  ApiRequestError,
+  cancelMyBookingRequest,
+  estimateBookingWaitMinutes,
+  fetchMyBookingLiveQueue,
+  fetchMyBookings,
+  formatTokenNumber,
+  getQueueBannerMeta,
+  pickSelectedActiveBooking,
+  selectActiveBookings,
+  selectPastBookings,
+  type PatientBookingSummary,
+  type PatientLiveQueueEntry,
+} from '../src/lib/bookings/patient-queue.ts';
+import { isDashboardRole } from '../src/types/database.ts';
+import { resolvePostOtpRedirect } from '../src/lib/auth/redirect.ts';
+
+function makeBooking(
+  overrides: Partial<PatientBookingSummary> = {}
+): PatientBookingSummary {
+  return {
+    booking_id: '99999999-9999-4999-8999-999999999901',
+    patient_id: '88888888-8888-4888-8888-888888888881',
+    patient_name: 'Ananya Menon',
+    session_date_id: '77777777-7777-4777-8777-777777777777',
+    session_date: '2026-12-07',
+    session_name: 'Morning OPD',
+    start_time: '09:00:00',
+    end_time: '13:00:00',
+    doctor_id: '55555555-5555-4555-8555-555555555555',
+    doctor_name: 'Dr. Meera Iyer',
+    doctor_specialization: 'Cardiology',
+    clinic_id: '44444444-4444-4444-8444-444444444444',
+    clinic_name: 'Kochi Heart Clinic',
+    token_number: 5,
+    booking_type: 'online',
+    booking_status: 'booked',
+    booked_at: '2026-12-07T04:40:00Z',
+    current_token: 4,
+    next_token: 6,
+    ...overrides,
+  };
+}
+
+test('patient role is non-dashboard and routes to /status after login', () => {
+  assert.equal(isDashboardRole('user'), false);
+  assert.equal(resolvePostOtpRedirect('user', null), '/status');
+  assert.equal(resolvePostOtpRedirect('user', '/dashboard'), '/status');
+  assert.equal(resolvePostOtpRedirect('user', '/register-clinic'), '/register-clinic');
+  const authScreenSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/auth/OtpAuthScreen.tsx'),
+    'utf8'
+  );
+  assert.match(authScreenSource, /resolvePostOtpRedirect\(res\.profile\.role, nextPath\)/);
+  assert.equal(/\/status\?token=A-014/.test(authScreenSource), false);
+});
+
+test('selectActiveBookings and pickSelectedActiveBooking filter and prioritize real bookings cleanly', () => {
+  const bookings: PatientBookingSummary[] = [
+    makeBooking({ booking_id: 'b-done', booking_status: 'completed', token_number: 1 }),
+    makeBooking({ booking_id: 'b-cancel', booking_status: 'cancelled', token_number: 2 }),
+    makeBooking({ booking_id: 'b-skip', booking_status: 'skipped', token_number: 3 }),
+    makeBooking({ booking_id: 'b-booked', booking_status: 'booked', token_number: 5 }),
+    makeBooking({ booking_id: 'b-consult', booking_status: 'consulting', token_number: 4 }),
+  ];
+
+  const active = selectActiveBookings(bookings);
+  assert.deepEqual(
+    active.map((b) => b.booking_id),
+    ['b-booked', 'b-consult']
+  );
+
+  const past = selectPastBookings(bookings);
+  assert.deepEqual(
+    past.map((b) => b.booking_id),
+    ['b-done', 'b-cancel', 'b-skip']
+  );
+
+  // Consulting booking takes priority when no specific bookingId is requested
+  assert.equal(pickSelectedActiveBooking(active)?.booking_id, 'b-consult');
+  // Explicit requested bookingId wins if active
+  assert.equal(pickSelectedActiveBooking(active, 'b-booked')?.booking_id, 'b-booked');
+  // Empty list returns null
+  assert.equal(pickSelectedActiveBooking([]), null);
+});
+
+test('token formatting, wait estimation, and queue banner reflect real queue data', () => {
+  assert.equal(formatTokenNumber(0), '—');
+  assert.equal(formatTokenNumber(null), '—');
+  assert.equal(formatTokenNumber(5), '#005');
+
+  assert.equal(estimateBookingWaitMinutes(0, 10), 0);
+  assert.equal(estimateBookingWaitMinutes(2, 10), 20);
+
+  const waitingEntry: PatientLiveQueueEntry = {
+    ...makeBooking({ booking_status: 'waiting' }),
+    patients_ahead: 2,
+    queue_updated_at: '2026-12-07T05:00:00Z',
+  };
+  assert.equal(getQueueBannerMeta(waitingEntry).headline, '2 patients ahead of you');
+
+  const nextEntry: PatientLiveQueueEntry = {
+    ...makeBooking({ booking_status: 'booked' }),
+    patients_ahead: 0,
+    queue_updated_at: '2026-12-07T05:00:00Z',
+  };
+  assert.match(getQueueBannerMeta(nextEntry).headline, /next in line/i);
+
+  const consultingEntry: PatientLiveQueueEntry = {
+    ...makeBooking({ booking_status: 'consulting' }),
+    patients_ahead: 0,
+    queue_updated_at: '2026-12-07T05:00:00Z',
+  };
+  assert.match(getQueueBannerMeta(consultingEntry).headline, /your turn/i);
+});
+
+test('patient queue API clients call backend /api/my/bookings endpoints and surface errors', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; method: string }> = [];
+
+  try {
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      calls.push({ url, method });
+
+      if (url === '/api/my/bookings' && method === 'GET') {
+        return new Response(
+          JSON.stringify({ bookings: [makeBooking()] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      if (url === '/api/my/bookings/b-1/queue' && method === 'GET') {
+        const entry: PatientLiveQueueEntry = {
+          ...makeBooking({ booking_id: 'b-1' }),
+          patients_ahead: 1,
+          queue_updated_at: '2026-12-07T05:00:00Z',
+        };
+        return new Response(
+          JSON.stringify({ queue: entry }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      if (url === '/api/my/bookings/b-1/cancel' && method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            booking: {
+              id: 'b-1',
+              session_date_id: '77777777-7777-4777-8777-777777777777',
+              patient_id: '88888888-8888-4888-8888-888888888881',
+              token_number: 5,
+              booking_type: 'online',
+              booking_status: 'cancelled',
+              booked_at: '2026-12-07T04:40:00Z',
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      return new Response(
+        JSON.stringify({ error: 'Authentication required.' }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } }
+      );
+    }) as typeof fetch;
+
+    const mine = await fetchMyBookings();
+    assert.equal(mine.length, 1);
+    assert.equal(mine[0].token_number, 5);
+
+    const queue = await fetchMyBookingLiveQueue('b-1');
+    assert.equal(queue.patients_ahead, 1);
+    assert.equal(queue.current_token, 4);
+
+    const cancelled = await cancelMyBookingRequest('b-1');
+    assert.equal(cancelled.booking_status, 'cancelled');
+
+    await assert.rejects(
+      () => fetchMyBookingLiveQueue('missing'),
+      (err: unknown) => err instanceof ApiRequestError && err.status === 401
+    );
+
+    assert.deepEqual(calls.slice(0, 3), [
+      { url: '/api/my/bookings', method: 'GET' },
+      { url: '/api/my/bookings/b-1/queue', method: 'GET' },
+      { url: '/api/my/bookings/b-1/cancel', method: 'POST' },
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('/status page contains zero hardcoded demo tokens or patient PII fixtures', () => {
+  const statusSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/app/status/page.tsx'),
+    'utf8'
+  );
+  for (const forbidden of [
+    'mock-data',
+    'INITIAL_TOKENS',
+    'TODAY_DATE_ISO',
+    'A-014',
+    'Quick Demo Tokens',
+    'Simulate Next Patient',
+    'Suresh Iyer',
+    'Kavitha Rao',
+  ]) {
+    assert.equal(
+      statusSource.includes(forbidden),
+      false,
+      `Forbidden demo artifact "${forbidden}" found in /status page`
+    );
+  }
+});
