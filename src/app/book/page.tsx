@@ -51,6 +51,7 @@ import {
   type RecentPatientEntry,
   type SavedPatientProfile,
 } from '@/lib/bookings/public-directory';
+import { saveGuestBookingPassLocal } from '@/lib/bookings/patient-queue';
 import { DOCTOR_AVATAR_COLORS } from '@/lib/constants';
 import { cn, formatTime12h, getInitials } from '@/lib/utils';
 import type { PatientGender } from '@/types/database';
@@ -701,7 +702,12 @@ function BookTokenContent() {
   };
 
   const finalizeSuccessBooking = (
-    result: { bookingId: string; tokenNumber: number; bookedAt: string | null },
+    result: {
+      bookingId: string;
+      tokenNumber: number;
+      bookedAt: string | null;
+      statusToken?: string | null;
+    },
     normalizedPhone: string,
     trimmedName: string,
     resolvedGender: PatientGender
@@ -729,6 +735,26 @@ function BookTokenContent() {
       relationMode: bookingFor,
     });
     setRecentPatients(updatedRecent);
+
+    saveGuestBookingPassLocal({
+      bookingId: result.bookingId,
+      tokenNumber: result.tokenNumber,
+      bookedAt: result.bookedAt,
+      statusToken: result.statusToken ?? null,
+      patientName: trimmedName,
+      patientPhone: normalizedPhone,
+      clinicId: selectedClinic.id,
+      clinicName: selectedClinic.name,
+      doctorId: selectedDoctor.id,
+      doctorName: selectedDoctor.full_name,
+      doctorSpecialization: selectedDoctor.specialization,
+      sessionId: selectedSlot.session.id,
+      sessionName: selectedSlot.session.name,
+      sessionDateId: selectedSlot.sessionDate.id,
+      sessionDate: selectedSlot.sessionDate.date,
+      startTime: selectedSlot.session.start_time,
+      endTime: selectedSlot.session.end_time,
+    });
 
     // Optimistically advance next_token in directory so immediate 2nd family booking shows updated #
     setDirectory((prev) => ({

@@ -77,7 +77,6 @@ function DoctorFormInner({
   );
   const [isActive, setIsActive] = useState(editingDoctor?.is_active ?? true);
   const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
 
   const specialtyOptions = MEDICAL_SPECIALTIES.includes(
     specialization as (typeof MEDICAL_SPECIALTIES)[number]
@@ -85,7 +84,7 @@ function DoctorFormInner({
     ? MEDICAL_SPECIALTIES
     : [specialization, ...MEDICAL_SPECIALTIES];
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (fullName.trim().length < 2) {
       setError('Enter the doctor’s full name (e.g. Dr. Neha Kulkarni).');
@@ -98,12 +97,17 @@ function DoctorFormInner({
       );
       return;
     }
+    const trimmedEmail = email.trim();
+    if (trimmedEmail && !trimmedEmail.includes('@')) {
+      setError('Enter a valid doctor email address, or leave it blank.');
+      return;
+    }
 
     const payload = {
       full_name: fullName.trim(),
       specialization: specialization.trim() || null,
       phone_number: phoneNumber.trim() || null,
-      email: email.trim() || null,
+      email: trimmedEmail || null,
       profile_id: trimmedProfileId || null,
       can_manage_queue: canManageQueue,
       is_active: isActive,
@@ -124,35 +128,38 @@ function DoctorFormInner({
       bio: bio.trim() || undefined,
     };
 
-    setSaving(true);
     setError('');
-    try {
-      let targetDoctorId = editingDoctor?.id ?? '';
-      if (editingDoctor) {
-        await updateDoctor(editingDoctor.id, payload);
+    if (editingDoctor) {
+      saveDoctorUiMeta(editingDoctor.id, uiMetaPatch);
+      void updateDoctor(editingDoctor.id, payload).catch((err) => {
         showToast({
-          variant: 'success',
-          title: 'Doctor Profile Updated',
-          description: `${payload.full_name} (${payload.specialization ?? 'General'}) saved.`,
+          variant: 'error',
+          title: 'Could Not Update Doctor',
+          description:
+            err instanceof Error ? err.message : 'Doctor changes were reverted.',
         });
-      } else {
-        const created = await addDoctor(payload);
-        targetDoctorId = created.id;
+      });
+      showToast({
+        variant: 'success',
+        title: 'Doctor Profile Updated',
+        description: `${payload.full_name} (${payload.specialization ?? 'General'}) saved.`,
+      });
+    } else {
+      void addDoctor(payload, uiMetaPatch).catch((err) => {
         showToast({
-          variant: 'success',
-          title: 'Doctor Added to Clinic',
-          description: `${payload.full_name} is ready for OPD session setup.`,
+          variant: 'error',
+          title: 'Could Not Add Doctor',
+          description:
+            err instanceof Error ? err.message : 'Doctor could not be saved.',
         });
-      }
-      if (targetDoctorId) {
-        saveDoctorUiMeta(targetDoctorId, uiMetaPatch);
-      }
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save doctor.');
-    } finally {
-      setSaving(false);
+      });
+      showToast({
+        variant: 'success',
+        title: 'Doctor Added to Clinic',
+        description: `${payload.full_name} is ready for OPD session setup.`,
+      });
     }
+    onClose();
   };
 
   return (
@@ -320,13 +327,12 @@ function DoctorFormInner({
       </div>
 
       <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
-        <Button variant="outline" onClick={onClose} disabled={saving}>
+        <Button variant="outline" onClick={onClose}>
           Cancel
         </Button>
         <Button
           type="submit"
           leftIcon={<Stethoscope className="h-4 w-4" />}
-          isLoading={saving}
         >
           {editingDoctor ? 'Save Changes' : 'Add Doctor'}
         </Button>

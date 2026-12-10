@@ -154,6 +154,31 @@ export function updateDoctorDutyStatus(
   saveDoctorUiMeta(doctorId, { duty_status: dutyStatus });
 }
 
+export function migrateDoctorUiMeta(fromId: string, toId: string): void {
+  if (!fromId || !toId || fromId === toId) return;
+  const current = readMetaRecord<DoctorUiMeta>(DOCTOR_META_STORAGE_KEY);
+  const existing = current[fromId];
+  if (!existing) return;
+  const next: Record<string, DoctorUiMeta> = {
+    ...current,
+    [toId]: {
+      ...existing,
+      ...(current[toId] ?? {}),
+    },
+  };
+  delete next[fromId];
+  writeMetaRecord(DOCTOR_META_STORAGE_KEY, next);
+}
+
+export function removeDoctorUiMeta(doctorId: string): void {
+  if (!doctorId) return;
+  const current = readMetaRecord<DoctorUiMeta>(DOCTOR_META_STORAGE_KEY);
+  if (!(doctorId in current)) return;
+  const next: Record<string, DoctorUiMeta> = { ...current };
+  delete next[doctorId];
+  writeMetaRecord(DOCTOR_META_STORAGE_KEY, next);
+}
+
 export function saveSessionUiMeta(sessionId: string, patch: SessionUiMeta): void {
   if (!sessionId) return;
   const current = readMetaRecord<SessionUiMeta>(SESSION_META_STORAGE_KEY);
@@ -164,6 +189,31 @@ export function saveSessionUiMeta(sessionId: string, patch: SessionUiMeta): void
       ...patch,
     },
   };
+  writeMetaRecord(SESSION_META_STORAGE_KEY, next);
+}
+
+export function migrateSessionUiMeta(fromId: string, toId: string): void {
+  if (!fromId || !toId || fromId === toId) return;
+  const current = readMetaRecord<SessionUiMeta>(SESSION_META_STORAGE_KEY);
+  const existing = current[fromId];
+  if (!existing) return;
+  const next: Record<string, SessionUiMeta> = {
+    ...current,
+    [toId]: {
+      ...existing,
+      ...(current[toId] ?? {}),
+    },
+  };
+  delete next[fromId];
+  writeMetaRecord(SESSION_META_STORAGE_KEY, next);
+}
+
+export function removeSessionUiMeta(sessionId: string): void {
+  if (!sessionId) return;
+  const current = readMetaRecord<SessionUiMeta>(SESSION_META_STORAGE_KEY);
+  if (!(sessionId in current)) return;
+  const next: Record<string, SessionUiMeta> = { ...current };
+  delete next[sessionId];
   writeMetaRecord(SESSION_META_STORAGE_KEY, next);
 }
 

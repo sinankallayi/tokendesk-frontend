@@ -9,6 +9,7 @@ import {
   estimateBookingWaitMinutes,
   fetchMyBookingLiveQueue,
   fetchMyBookings,
+  fetchPublicGuestBookingQueue,
   formatTokenNumber,
   getQueueBannerMeta,
   pickSelectedActiveBooking,
@@ -58,7 +59,10 @@ test('patient role is non-dashboard and stays on public site after login', () =>
     path.resolve(process.cwd(), 'src/components/auth/OtpAuthScreen.tsx'),
     'utf8'
   );
-  assert.match(authScreenSource, /resolvePostOtpRedirect\(res\.profile\.role, nextPath\)/);
+  assert.match(
+    authScreenSource,
+    /resolvePostOtpRedirect\(\s*res\.profile\.role,\s*nextPath(?:,\s*\{\s*hasClinicApplication:\s*res\.hasClinicApplication,?\s*\})?\s*\)/
+  );
   assert.equal(/\/status\?token=A-014/.test(authScreenSource), false);
 });
 
@@ -199,9 +203,13 @@ test('patient queue API clients call backend /api/my/bookings endpoints and surf
   }
 });
 
-test('/status page contains zero hardcoded demo tokens or patient PII fixtures', () => {
+test('/status page and client contain zero demo fixtures or login wall', () => {
   const statusSource = fs.readFileSync(
     path.resolve(process.cwd(), 'src/app/status/page.tsx'),
+    'utf8'
+  );
+  const clientSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/app/status/PatientStatusClient.tsx'),
     'utf8'
   );
   for (const forbidden of [
@@ -213,12 +221,109 @@ test('/status page contains zero hardcoded demo tokens or patient PII fixtures',
     'Simulate Next Patient',
     'Suresh Iyer',
     'Kavitha Rao',
+    'Sign in to view your live token',
+    'Verify your mobile number via OTP to see your booked token',
   ]) {
     assert.equal(
       statusSource.includes(forbidden),
       false,
-      `Forbidden demo artifact "${forbidden}" found in /status page`
+      `Forbidden demo or login-wall artifact "${forbidden}" found in /status page`
     );
+    assert.equal(
+      clientSource.includes(forbidden),
+      false,
+      `Forbidden demo or login-wall artifact "${forbidden}" found in PatientStatusClient.tsx`
+    );
+  }
+
+  for (const required of [
+    'Live Token Status',
+    'Public Patient Tracker',
+    'Live Clinic Boards',
+    'Track My Token',
+    'Clinics &amp; Doctors',
+    'All Clinics',
+    'fetchPublicBookingDirectory',
+    'fetchPublicGuestBookingQueue',
+  ]) {
+    assert.equal(
+      clientSource.includes(required),
+      true,
+      `Expected v1 public queue feature "${required}" in PatientStatusClient.tsx`
+    );
+  }
+});
+
+test('fetchPublicGuestBookingQueue uses header token or phone query param', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; tokenHeader: string | null }> = [];
+
+  try {
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const headers = new Headers(init?.headers);
+      calls.push({ url, tokenHeader: headers.get('x-booking-status-token') });
+
+      if (url.startsWith('/api/public/bookings/b-99/queue')) {
+        return new Response(
+          JSON.stringify({
+            queue: {
+              booking_id: 'b-99',
+              patient_name: 'Meera Krishnan',
+              token_number: 7,
+              booking_status: 'waiting',
+              booked_at: '2026-12-10T04:00:00Z',
+              session_date_id: 'sd-99',
+              session_date: '2026-12-10',
+              session_name: 'Morning OPD',
+              start_time: '09:00:00',
+              end_time: '12:00:00',
+              doctor_name: 'Neha Sharma',
+              doctor_specialization: 'Dermatology',
+              clinic_id: 'c-99',
+              clinic_name: 'City Care Clinic',
+              current_token: 4,
+              next_token: 9,
+              patients_ahead: 2,
+              queue_updated_at: '2026-12-10T04:30:00Z',
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      return new Response(
+        JSON.stringify({ error: 'Booking queue status not found.' }),
+        { status: 404, headers: { 'Content-Type': 'application/json' } }
+      );
+    }) as typeof fetch;
+
+    const byToken = await fetchPublicGuestBookingQueue('b-99', {
+      statusToken: 'tok-xyz',
+    });
+    assert.equal(byToken.booking_id, 'b-99');
+    assert.equal(byToken.token_number, 7);
+    assert.equal(byToken.patients_ahead, 2);
+    assert.equal(byToken.current_token, 4);
+    assert.equal(calls[0].url, '/api/public/bookings/b-99/queue');
+    assert.equal(calls[0].tokenHeader, 'tok-xyz');
+
+    const byPhone = await fetchPublicGuestBookingQueue('b-99', {
+      phone: '+919876543210',
+    });
+    assert.equal(byPhone.patient_name, 'Meera Krishnan');
+    assert.equal(
+      calls[1].url,
+      '/api/public/bookings/b-99/queue?phone=%2B919876543210'
+    );
+    assert.equal(calls[1].tokenHeader, null);
+
+    await assert.rejects(
+      () => fetchPublicGuestBookingQueue('missing-id', { phone: '+919876543210' }),
+      (err: unknown) => err instanceof ApiRequestError && err.status === 404
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });
 

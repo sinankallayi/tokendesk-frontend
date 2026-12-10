@@ -178,6 +178,19 @@ test('register-clinic allows guests with editable mobile and locks mobile for si
   assert.match(registerClient, /isMobileLocked/);
   assert.match(registerClient, /readOnly=\{isMobileLocked\}/);
   assert.match(registerClient, /\/clinic-status/);
+  const step1Idx = registerClient.indexOf('{step === 1 && (');
+  const step2Idx = registerClient.indexOf('{step === 2 && (');
+  const adminFieldIdx = registerClient.indexOf('Primary Admin Full Name');
+  const clinicFieldIdx = registerClient.indexOf('Clinic / Hospital Name');
+  assert.ok(step1Idx !== -1 && step2Idx !== -1 && step1Idx < step2Idx);
+  assert.ok(
+    adminFieldIdx > step1Idx && adminFieldIdx < step2Idx,
+    'Primary Admin fields must appear in Step 1 before Clinic Details'
+  );
+  assert.ok(
+    clinicFieldIdx > step2Idx,
+    'Clinic Details must appear in Step 2 after Step 1 Admin fields'
+  );
 
   const guestPayload = buildGuestClinicApplicationPayload({
     clinicName: '  Horizone Clinic ',
@@ -332,4 +345,76 @@ test('public navbar omits Clinic Portal for unauthenticated users while sidebar 
   // Guest primary navbar keeps Home, Book Token, Live Queue (no Clinic Portal)
   assert.doesNotMatch(navConfig, /Unauthenticated visitor[\s\S]*Clinic Portal/);
   assert.match(navConfig, /getDashboardSidebarItems[\s\S]*\/clinicdashboard/);
+});
+
+test('clinic applicants route to /clinicdashboard with pending notice and wire applicant test OTP endpoints', () => {
+  assert.equal(
+    resolvePostOtpRedirect('user', null, { hasClinicApplication: true }),
+    '/clinicdashboard'
+  );
+  assert.equal(
+    resolvePostOtpRedirect('user', '/login', { hasClinicApplication: true }),
+    '/clinicdashboard'
+  );
+  assert.equal(
+    resolvePostOtpRedirect('user', null, { hasClinicApplication: false }),
+    '/'
+  );
+
+  const shellSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'layout', 'DashboardShell.tsx'),
+    'utf8'
+  );
+  assert.match(
+    shellSource,
+    /You can access these only after admin accepts your request\./
+  );
+
+  const dataServiceSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'lib', 'services', 'dataService.ts'),
+    'utf8'
+  );
+  assert.match(dataServiceSource, /\/api\/auth\/applicant-test-otp\/send/);
+  assert.match(dataServiceSource, /\/api\/auth\/applicant-test-otp\/verify/);
+});
+
+test('fast login/logout optimizations keep proxy, signout route, and admin shells non-blocking', () => {
+  const rootProxySource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'proxy.ts'),
+    'utf8'
+  );
+  assert.match(rootProxySource, /api\|\/auth\/signout|api\/\|auth\/signout/);
+
+  const supabaseProxySource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'lib', 'supabase', 'proxy.ts'),
+    'utf8'
+  );
+  assert.match(supabaseProxySource, /cookie\.name\.startsWith\('sb-'\)/);
+  assert.doesNotMatch(supabaseProxySource, /supabase\.auth\.getUser\(\)/);
+
+  const signoutRouteSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'app', 'auth', 'signout', 'route.ts'),
+    'utf8'
+  );
+  assert.match(signoutRouteSource, /NextResponse\.json/);
+  assert.doesNotMatch(signoutRouteSource, /revalidatePath/);
+
+  const superAdminShellSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'super-admin', 'SuperAdminShell.tsx'),
+    'utf8'
+  );
+  assert.match(superAdminShellSource, /loginUser/);
+  assert.doesNotMatch(superAdminShellSource, /fetch\('\/auth\/signout'/);
+
+  const superAdminDashboardSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'super-admin', 'SuperAdminDashboardClient.tsx'),
+    'utf8'
+  );
+  assert.doesNotMatch(superAdminDashboardSource, /if\s*\(!isHydrated\)\s*return;/);
+
+  const dashboardShellSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'layout', 'DashboardShell.tsx'),
+    'utf8'
+  );
+  assert.doesNotMatch(dashboardShellSource, /fetch\('\/auth\/signout'/);
 });

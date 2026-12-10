@@ -16,7 +16,8 @@ export function sanitizeNextPath(path: string | null | undefined): string | null
  */
 export function resolvePostOtpRedirect(
   role: string | null | undefined,
-  nextPath: string | null | undefined
+  nextPath: string | null | undefined,
+  options?: { hasClinicApplication?: boolean }
 ): string {
   const safeNext = sanitizeNextPath(nextPath);
   const nextPathname = safeNext?.split('?')[0] ?? null;
@@ -52,6 +53,10 @@ export function resolvePostOtpRedirect(
     if (safeNext && isDashboardTarget && !isApprovalsPath && !isDoctorBlockedPath) {
       return safeNext;
     }
+    return '/clinicdashboard';
+  }
+
+  if (options?.hasClinicApplication) {
     return '/clinicdashboard';
   }
 

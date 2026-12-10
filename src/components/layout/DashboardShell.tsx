@@ -77,9 +77,11 @@ function RailTooltip({
 export function DashboardShell({
   children,
   initialUser = null,
+  initialClinics = [],
 }: {
   children: React.ReactNode;
   initialUser?: Profile | null;
+  initialClinics?: BackendClinicRecord[];
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -88,6 +90,7 @@ export function DashboardShell({
     activeClinicId,
     setActiveClinicId,
     currentUser,
+    loginUser,
     refreshCurrentProfile,
     logoutUser,
     resetDemoData,
@@ -99,10 +102,17 @@ export function DashboardShell({
   const [prefsHydrated, setPrefsHydrated] = useState(false);
   const [walkInOpen, setWalkInOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
-  const [backendClinics, setBackendClinics] = useState<BackendClinicRecord[]>([]);
-  const [clinicsLoaded, setClinicsLoaded] = useState(false);
+  const [backendClinics, setBackendClinics] =
+    useState<BackendClinicRecord[]>(initialClinics);
+  const [clinicsLoaded, setClinicsLoaded] = useState(initialClinics.length > 0);
   const [refreshingClinics, setRefreshingClinics] = useState(false);
   const autoActivationAttemptedRef = useRef(false);
+  const initialLoadTriggeredForUserRef = useRef<string>('');
+  const activeClinicIdRef = useRef<string>(activeClinicId);
+
+  useEffect(() => {
+    activeClinicIdRef.current = activeClinicId;
+  }, [activeClinicId]);
 
   const isMockMode = dataService.isMockMode();
   const activeUser = currentUser ?? initialUser;
@@ -180,51 +190,67 @@ export function DashboardShell({
         autoActivationAttemptedRef.current = false;
       }
       try {
-        let list = await fetchManagedClinics();
+        let list: BackendClinicRecord[] = [];
+        try {
+          list = await fetchManagedClinics();
+        } catch {
+          list = [];
+        }
 
-        if (!autoActivationAttemptedRef.current) {
-          const needsActivationCheck =
-            list.length === 0 ||
-            list.some((item) => isClinicAwaitingOtpActivation(item));
+        const needsActivationCheck =
+          !autoActivationAttemptedRef.current &&
+          (list.length === 0 ||
+            list.some((item) => isClinicAwaitingOtpActivation(item)));
 
-          if (needsActivationCheck) {
-            autoActivationAttemptedRef.current = true;
-            try {
-              const apps = await fetchMyClinicApplications();
-              const unclaimedApproved = apps.find(
-                (item) =>
-                  item.record_type === 'application' &&
-                  item.approval_status === 'approved' &&
-                  !item.claimed_clinic_id
-              );
-              const awaitingClinic =
-                apps.find(
-                  (item) =>
-                    item.record_type !== 'application' &&
-                    isClinicAwaitingOtpActivation(item)
-                ) ?? list.find((item) => isClinicAwaitingOtpActivation(item));
-
-              let activated = false;
-              if (unclaimedApproved) {
-                await claimApprovedGuestApplicationRequest(unclaimedApproved.id);
-                activated = true;
-              } else if (awaitingClinic) {
-                await activateApprovedClinicRequest(awaitingClinic.id);
-                activated = true;
-              }
-
-              if (activated) {
-                list = await fetchManagedClinics();
-                await refreshCurrentProfile();
-              }
-            } catch {
-              // Keep existing clinics list if auto-activation cannot complete yet
-            }
+        let apps: BackendClinicRecord[] = [];
+        if (needsActivationCheck || list.length === 0) {
+          try {
+            apps = await fetchMyClinicApplications();
+          } catch {
+            apps = [];
           }
         }
 
+        if (needsActivationCheck) {
+          autoActivationAttemptedRef.current = true;
+          try {
+            const unclaimedApproved = apps.find(
+              (item) =>
+                item.record_type === 'application' &&
+                item.approval_status === 'approved' &&
+                !item.claimed_clinic_id
+            );
+            const awaitingClinic =
+              apps.find(
+                (item) =>
+                  item.record_type !== 'application' &&
+                  isClinicAwaitingOtpActivation(item)
+              ) ?? list.find((item) => isClinicAwaitingOtpActivation(item));
+
+            let activated = false;
+            if (unclaimedApproved) {
+              await claimApprovedGuestApplicationRequest(unclaimedApproved.id);
+              activated = true;
+            } else if (awaitingClinic) {
+              await activateApprovedClinicRequest(awaitingClinic.id);
+              activated = true;
+            }
+
+            if (activated) {
+              list = await fetchManagedClinics();
+              await refreshCurrentProfile();
+            }
+          } catch {
+            // Keep existing clinics list if auto-activation cannot complete yet
+          }
+        }
+
+        if (list.length === 0 && apps.length > 0) {
+          list = apps;
+        }
+
         setBackendClinics(list);
-        if (list.length > 0 && !list.some((item) => item.id === activeClinicId)) {
+        if (list.length > 0 && !list.some((item) => item.id === activeClinicIdRef.current)) {
           setActiveClinicId(list[0].id);
         }
       } catch {
@@ -234,15 +260,40 @@ export function DashboardShell({
         setRefreshingClinics(false);
       }
     },
-    [isMockMode, activeUserId, activeClinicId, setActiveClinicId, refreshCurrentProfile]
+    [isMockMode, activeUserId, setActiveClinicId, refreshCurrentProfile]
   );
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void loadBackendClinics(false);
+      if (!isMockMode && initialUser && !currentUser) {
+        loginUser(initialUser);
+      }
+      if (!isMockMode && initialClinics.length > 0 && !activeClinicIdRef.current) {
+        setActiveClinicId(initialClinics[0].id);
+      }
+      const hasPreloadedActiveClinic = initialClinics.some((item) =>
+        isClinicApproved(item)
+      );
+      if (
+        !hasPreloadedActiveClinic &&
+        activeUserId &&
+        initialLoadTriggeredForUserRef.current !== activeUserId
+      ) {
+        initialLoadTriggeredForUserRef.current = activeUserId;
+        void loadBackendClinics(false);
+      }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadBackendClinics]);
+  }, [
+    isMockMode,
+    initialUser,
+    currentUser,
+    loginUser,
+    initialClinics,
+    activeUserId,
+    setActiveClinicId,
+    loadBackendClinics,
+  ]);
 
   const selectedBackendClinic = useMemo(() => {
     if (isMockMode || backendClinics.length === 0) return null;
@@ -250,13 +301,22 @@ export function DashboardShell({
   }, [isMockMode, backendClinics, activeClinicId]);
 
   const isApprovalsRoute = pathname.startsWith('/clinicdashboard/approvals');
+  const isApplicantUser = viewerKind === 'patient';
   const isWaitingApprovalCheck =
-    !isMockMode && !isApprovalsRoute && !clinicsLoaded && viewerKind === 'clinic_owner';
+    !isMockMode &&
+    !isApprovalsRoute &&
+    !clinicsLoaded &&
+    (viewerKind === 'clinic_owner' || isApplicantUser);
   const managementLocked =
     !isMockMode &&
     !isApprovalsRoute &&
-    ((viewerKind === 'clinic_owner' &&
-      (!clinicsLoaded || isClinicManagementLocked(activeUser?.role, selectedBackendClinic))) ||
+    ((isApplicantUser &&
+      (!clinicsLoaded ||
+        !selectedBackendClinic ||
+        !isClinicApproved(selectedBackendClinic))) ||
+      (viewerKind === 'clinic_owner' &&
+        (!clinicsLoaded ||
+          isClinicManagementLocked(activeUser?.role, selectedBackendClinic))) ||
       (viewerKind === 'doctor' &&
         clinicsLoaded &&
         Boolean(selectedBackendClinic) &&
@@ -304,21 +364,24 @@ export function DashboardShell({
     setLoggingOut(true);
     try {
       await dataService.signOut();
-      await fetch('/auth/signout', { method: 'POST' });
       logoutUser();
       showToast({
         variant: 'info',
         title: 'Signed Out',
         description: 'Your session has been terminated.',
       });
+      router.replace('/login');
+      if (typeof window !== 'undefined') {
+        window.setTimeout(() => {
+          if (window.location.pathname !== '/login') {
+            window.location.replace('/login');
+          }
+        }, 1500);
+      }
+    } catch {
       if (typeof window !== 'undefined') {
         window.location.replace('/login');
-      } else {
-        router.replace('/login');
-        router.refresh();
       }
-    } finally {
-      setLoggingOut(false);
     }
   };
 
@@ -695,9 +758,9 @@ export function DashboardShell({
                   <p className="text-sm text-slate-600 mt-1">
                     {isClinicAwaitingOtpActivation(selectedBackendClinic)
                       ? 'Your clinic was approved by Super Admin. Complete admin mobile OTP verification to activate your clinic workspace.'
-                      : selectedBackendClinic
-                      ? 'Adding doctors, configuring OPD sessions, accepting tokens, and publishing a booking URL are locked until Super Admin approves your clinic and you complete admin OTP verification.'
-                      : 'Register your clinic and receive Super Admin approval + admin OTP verification to unlock doctor management, OPD sessions, and patient bookings.'}
+                      : selectedBackendClinic?.approval_status === 'rejected'
+                      ? 'You can access these only after admin accepts your request. Update your clinic details and submit again for Super Admin review.'
+                      : 'You can access these only after admin accepts your request. Doctor management, OPD session config, and live token controls unlock once a Super Admin approves your clinic application.'}
                   </p>
                 </div>
               </div>

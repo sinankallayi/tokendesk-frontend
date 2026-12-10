@@ -44,8 +44,18 @@ import {
   type UpdateSessionDateInput,
   type UpdateSessionInput,
 } from '@/lib/clinics/clinic-team';
+import {
+  migrateDoctorUiMeta,
+  migrateSessionUiMeta,
+  removeDoctorUiMeta,
+  removeSessionUiMeta,
+  saveDoctorUiMeta,
+  saveSessionUiMeta,
+  type DoctorUiMeta,
+  type SessionUiMeta,
+} from '@/lib/clinics/portal-ui-meta';
 import { dataService } from '@/lib/services/dataService';
-import { getSupabaseClient } from '@/lib/supabase/client';
+import { clearBrowserAuthCache, getSupabaseClient } from '@/lib/supabase/client';
 import { slugify } from '@/lib/utils';
 import type {
   BookingStatus,
@@ -127,10 +137,13 @@ interface AppStateContextValue {
     clinicData: RegisterClinicInput,
     adminData: RegisterAdminInput
   ) => { clinic: Clinic; admin: Profile };
-  addDoctor: (input: DoctorInput) => Promise<Doctor>;
+  addDoctor: (input: DoctorInput, uiMeta?: DoctorUiMeta) => Promise<Doctor>;
   updateDoctor: (id: string, patch: UpdateDoctorInput) => Promise<void>;
   toggleDoctorActive: (id: string) => Promise<void>;
-  addSession: (input: SessionInput) => Promise<DoctorSession>;
+  addSession: (
+    input: SessionInput,
+    options?: { uiMeta?: SessionUiMeta; autoEnableDates?: string[] }
+  ) => Promise<DoctorSession>;
   updateSession: (id: string, patch: UpdateSessionInput) => Promise<void>;
   deleteSession: (id: string) => Promise<void>;
   toggleSessionActive: (id: string) => Promise<void>;
@@ -161,6 +174,9 @@ function sortSessionDates(dates: SessionDate[]): SessionDate[] {
 export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const isMockMode = dataService.isMockMode();
   const teamClinicIdRef = useRef<string>('');
+  const currentUserRef = useRef<Profile | null>(
+    isMockMode ? INITIAL_ADMIN_PROFILE : null
+  );
 
   const [clinics, setClinics] = useState<Clinic[]>(isMockMode ? INITIAL_CLINICS : []);
   const [doctors, setDoctors] = useState<Doctor[]>(isMockMode ? INITIAL_DOCTORS : []);
@@ -222,13 +238,16 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const clearTeamData = useCallback(() => {
     teamClinicIdRef.current = '';
+    if (!isMockMode) {
+      setActiveClinicIdState('');
+    }
     setDoctors([]);
     setSessions([]);
     setSessionDates([]);
     setBookings([]);
     setTeamError(null);
     setTeamLoading(false);
-  }, []);
+  }, [isMockMode]);
 
   // Hydrate client state safely after mount.
   // Live mode: NEVER seed or restore demo datasets — auth profile comes from
@@ -255,7 +274,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           }
         } else {
           const realProfile = await dataService.fetchCurrentProfile();
-          if (active) setCurrentUser(realProfile);
+          if (active) {
+            currentUserRef.current = realProfile;
+            setCurrentUser(realProfile);
+          }
         }
       } catch {
         // Ignore malformed localStorage payload and continue with clean defaults
@@ -266,21 +288,35 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
     const supabase = !isMockMode ? getSupabaseClient() : null;
     const subscription = supabase
-      ? supabase.auth.onAuthStateChange(async (event) => {
+      ? supabase.auth.onAuthStateChange(async (event, session) => {
           if (!active) return;
           if (event === 'SIGNED_OUT') {
+            clearBrowserAuthCache();
+            currentUserRef.current = null;
             setCurrentUser(null);
             clearTeamData();
             return;
           }
-          if (
-            event === 'INITIAL_SESSION' ||
-            event === 'SIGNED_IN' ||
-            event === 'TOKEN_REFRESHED' ||
-            event === 'USER_UPDATED'
-          ) {
+          if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+            if (
+              session?.user?.id &&
+              currentUserRef.current?.id === session.user.id
+            ) {
+              return;
+            }
             const profile = await dataService.fetchCurrentProfile();
-            if (active) setCurrentUser(profile);
+            if (active) {
+              currentUserRef.current = profile;
+              setCurrentUser(profile);
+            }
+            return;
+          }
+          if (event === 'USER_UPDATED') {
+            const profile = await dataService.fetchCurrentProfile();
+            if (active) {
+              currentUserRef.current = profile;
+              setCurrentUser(profile);
+            }
           }
         }).data.subscription
       : null;
@@ -365,6 +401,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loginUser = useCallback((profile: Profile) => {
+    currentUserRef.current = profile;
     setCurrentUser(profile);
     if (profile.clinic_id) {
       setActiveClinicIdState(profile.clinic_id);
@@ -372,6 +409,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logoutUser = useCallback(() => {
+    currentUserRef.current = null;
     setCurrentUser(null);
     clearTeamData();
   }, [clearTeamData]);
@@ -381,6 +419,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       return currentUser;
     }
     const realProfile = await dataService.fetchCurrentProfile();
+    currentUserRef.current = realProfile;
     setCurrentUser(realProfile);
     return realProfile;
   }, [currentUser, isMockMode]);
@@ -428,11 +467,37 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   // -------------------------------------------------------------------------
 
   const addDoctor = useCallback(
-    async (input: DoctorInput): Promise<Doctor> => {
+    async (input: DoctorInput, uiMeta?: DoctorUiMeta): Promise<Doctor> => {
       if (!isMockMode) {
-        const created = await createClinicDoctor(activeClinicId, input);
-        setDoctors((prev) => [created, ...prev]);
-        return created;
+        const tempId = `temp-doc-${Date.now().toString(36)}-${Math.random()
+          .toString(36)
+          .slice(2, 6)}`;
+        const optimisticDoctor: Doctor = {
+          id: tempId,
+          clinic_id: activeClinicId,
+          profile_id: input.profile_id ?? null,
+          full_name: input.full_name,
+          specialization: input.specialization ?? null,
+          phone_number: input.phone_number ?? null,
+          email: input.email ?? null,
+          can_manage_queue: input.can_manage_queue ?? true,
+          is_active: input.is_active ?? true,
+          created_at: new Date().toISOString(),
+        };
+        setDoctors((prev) => [optimisticDoctor, ...prev]);
+        if (uiMeta) {
+          saveDoctorUiMeta(tempId, uiMeta);
+        }
+        try {
+          const created = await createClinicDoctor(activeClinicId, input);
+          setDoctors((prev) => prev.map((d) => (d.id === tempId ? created : d)));
+          migrateDoctorUiMeta(tempId, created.id);
+          return created;
+        } catch (err) {
+          setDoctors((prev) => prev.filter((d) => d.id !== tempId));
+          removeDoctorUiMeta(tempId);
+          throw err;
+        }
       }
       const newDoctor: Doctor = {
         id: `doc-${Date.now().toString(36)}`,
@@ -447,6 +512,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         created_at: new Date().toISOString(),
       };
       setDoctors((prev) => [newDoctor, ...prev]);
+      if (uiMeta) {
+        saveDoctorUiMeta(newDoctor.id, uiMeta);
+      }
       return newDoctor;
     },
     [activeClinicId, isMockMode]
@@ -455,8 +523,24 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const updateDoctor = useCallback(
     async (id: string, patch: UpdateDoctorInput): Promise<void> => {
       if (!isMockMode) {
-        const updated = await updateClinicDoctor(activeClinicId, id, patch);
-        setDoctors((prev) => prev.map((d) => (d.id === id ? updated : d)));
+        let previousDoctor: Doctor | undefined;
+        setDoctors((prev) =>
+          prev.map((doc) => {
+            if (doc.id !== id) return doc;
+            previousDoctor = doc;
+            return { ...doc, ...patch };
+          })
+        );
+        try {
+          const updated = await updateClinicDoctor(activeClinicId, id, patch);
+          setDoctors((prev) => prev.map((d) => (d.id === id ? updated : d)));
+        } catch (err) {
+          if (previousDoctor) {
+            const restore = previousDoctor;
+            setDoctors((prev) => prev.map((d) => (d.id === id ? restore : d)));
+          }
+          throw err;
+        }
         return;
       }
       setDoctors((prev) =>
@@ -480,11 +564,70 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   // -------------------------------------------------------------------------
 
   const addSession = useCallback(
-    async (input: SessionInput): Promise<DoctorSession> => {
+    async (
+      input: SessionInput,
+      options?: { uiMeta?: SessionUiMeta; autoEnableDates?: string[] }
+    ): Promise<DoctorSession> => {
       if (!isMockMode) {
-        const created = await createClinicSession(activeClinicId, input);
-        setSessions((prev) => [...prev, created]);
-        return created;
+        const tempId = `temp-sess-${Date.now().toString(36)}-${Math.random()
+          .toString(36)
+          .slice(2, 6)}`;
+        const optimisticSession: DoctorSession = {
+          id: tempId,
+          doctor_id: input.doctor_id,
+          session_name: input.session_name,
+          start_time: input.start_time,
+          end_time: input.end_time,
+          token_limit: input.token_limit,
+          is_active: input.is_active ?? true,
+          created_at: new Date().toISOString(),
+        };
+        setSessions((prev) => [...prev, optimisticSession]);
+        if (options?.uiMeta) {
+          saveSessionUiMeta(tempId, options.uiMeta);
+        }
+        try {
+          const created = await createClinicSession(activeClinicId, input);
+          setSessions((prev) => prev.map((s) => (s.id === tempId ? created : s)));
+          migrateSessionUiMeta(tempId, created.id);
+
+          const datesToEnable = options?.autoEnableDates ?? [];
+          if (datesToEnable.length > 0 && created.id) {
+            void Promise.allSettled(
+              datesToEnable.map((session_date) =>
+                createClinicSessionDate(activeClinicId, {
+                  session_id: created.id,
+                  session_date,
+                  token_limit: created.token_limit,
+                  is_enabled: true,
+                })
+              )
+            ).then((results) => {
+              const fulfilled = results
+                .filter(
+                  (r): r is PromiseFulfilledResult<SessionDate> =>
+                    r.status === 'fulfilled'
+                )
+                .map((r) => r.value);
+              if (fulfilled.length > 0) {
+                setSessionDates((prev) => {
+                  const existingIds = new Set(prev.map((d) => d.id));
+                  const merged = [
+                    ...prev,
+                    ...fulfilled.filter((d) => !existingIds.has(d.id)),
+                  ];
+                  return sortSessionDates(merged);
+                });
+              }
+            });
+          }
+
+          return created;
+        } catch (err) {
+          setSessions((prev) => prev.filter((s) => s.id !== tempId));
+          removeSessionUiMeta(tempId);
+          throw err;
+        }
       }
       const newSession: DoctorSession = {
         id: `sess-${Date.now().toString(36)}`,
@@ -497,6 +640,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         created_at: new Date().toISOString(),
       };
       setSessions((prev) => [...prev, newSession]);
+      if (options?.uiMeta) {
+        saveSessionUiMeta(newSession.id, options.uiMeta);
+      }
       setSessionDates((prev) => [
         ...prev,
         {
@@ -516,8 +662,24 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const updateSession = useCallback(
     async (id: string, patch: UpdateSessionInput): Promise<void> => {
       if (!isMockMode) {
-        const updated = await updateClinicSession(activeClinicId, id, patch);
-        setSessions((prev) => prev.map((s) => (s.id === id ? updated : s)));
+        let previousSession: DoctorSession | undefined;
+        setSessions((prev) =>
+          prev.map((sess) => {
+            if (sess.id !== id) return sess;
+            previousSession = sess;
+            return { ...sess, ...patch };
+          })
+        );
+        try {
+          const updated = await updateClinicSession(activeClinicId, id, patch);
+          setSessions((prev) => prev.map((s) => (s.id === id ? updated : s)));
+        } catch (err) {
+          if (previousSession) {
+            const restore = previousSession;
+            setSessions((prev) => prev.map((s) => (s.id === id ? restore : s)));
+          }
+          throw err;
+        }
         return;
       }
       setSessions((prev) =>
@@ -530,7 +692,31 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const deleteSession = useCallback(
     async (id: string): Promise<void> => {
       if (!isMockMode) {
-        await deleteClinicSession(activeClinicId, id);
+        let removedSession: DoctorSession | undefined;
+        let removedDates: SessionDate[] = [];
+        setSessions((prev) => {
+          removedSession = prev.find((s) => s.id === id);
+          return prev.filter((s) => s.id !== id);
+        });
+        setSessionDates((prev) => {
+          removedDates = prev.filter((d) => d.session_id === id);
+          return prev.filter((d) => d.session_id !== id);
+        });
+        try {
+          await deleteClinicSession(activeClinicId, id);
+          removeSessionUiMeta(id);
+        } catch (err) {
+          if (removedSession) {
+            const restoreSess = removedSession;
+            setSessions((prev) => [...prev, restoreSess]);
+          }
+          if (removedDates.length > 0) {
+            const restoreDates = removedDates;
+            setSessionDates((prev) => sortSessionDates([...prev, ...restoreDates]));
+          }
+          throw err;
+        }
+        return;
       }
       setSessions((prev) => prev.filter((s) => s.id !== id));
       setSessionDates((prev) => prev.filter((d) => d.session_id !== id));
@@ -554,9 +740,28 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const addSessionDate = useCallback(
     async (input: SessionDateInput): Promise<SessionDate> => {
       if (!isMockMode) {
-        const created = await createClinicSessionDate(activeClinicId, input);
-        setSessionDates((prev) => sortSessionDates([...prev, created]));
-        return created;
+        const tempId = `temp-sdate-${Date.now().toString(36)}-${Math.random()
+          .toString(36)
+          .slice(2, 6)}`;
+        const optimisticDate: SessionDate = {
+          id: tempId,
+          session_id: input.session_id,
+          session_date: input.session_date,
+          token_limit: input.token_limit ?? 20,
+          is_enabled: input.is_enabled ?? true,
+          created_at: new Date().toISOString(),
+        };
+        setSessionDates((prev) => sortSessionDates([...prev, optimisticDate]));
+        try {
+          const created = await createClinicSessionDate(activeClinicId, input);
+          setSessionDates((prev) =>
+            sortSessionDates(prev.map((d) => (d.id === tempId ? created : d)))
+          );
+          return created;
+        } catch (err) {
+          setSessionDates((prev) => prev.filter((d) => d.id !== tempId));
+          throw err;
+        }
       }
       const created: SessionDate = {
         id: `sdate-${Date.now().toString(36)}`,
@@ -575,10 +780,30 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const updateSessionDate = useCallback(
     async (id: string, patch: UpdateSessionDateInput): Promise<void> => {
       if (!isMockMode) {
-        const updated = await updateClinicSessionDate(activeClinicId, id, patch);
+        let previousDate: SessionDate | undefined;
         setSessionDates((prev) =>
-          sortSessionDates(prev.map((d) => (d.id === id ? updated : d)))
+          sortSessionDates(
+            prev.map((d) => {
+              if (d.id !== id) return d;
+              previousDate = d;
+              return { ...d, ...patch };
+            })
+          )
         );
+        try {
+          const updated = await updateClinicSessionDate(activeClinicId, id, patch);
+          setSessionDates((prev) =>
+            sortSessionDates(prev.map((d) => (d.id === id ? updated : d)))
+          );
+        } catch (err) {
+          if (previousDate) {
+            const restore = previousDate;
+            setSessionDates((prev) =>
+              sortSessionDates(prev.map((d) => (d.id === id ? restore : d)))
+            );
+          }
+          throw err;
+        }
         return;
       }
       setSessionDates((prev) =>
@@ -593,7 +818,21 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const deleteSessionDate = useCallback(
     async (id: string): Promise<void> => {
       if (!isMockMode) {
-        await deleteClinicSessionDate(activeClinicId, id);
+        let removedDate: SessionDate | undefined;
+        setSessionDates((prev) => {
+          removedDate = prev.find((d) => d.id === id);
+          return prev.filter((d) => d.id !== id);
+        });
+        try {
+          await deleteClinicSessionDate(activeClinicId, id);
+        } catch (err) {
+          if (removedDate) {
+            const restore = removedDate;
+            setSessionDates((prev) => sortSessionDates([...prev, restore]));
+          }
+          throw err;
+        }
+        return;
       }
       setSessionDates((prev) => prev.filter((d) => d.id !== id));
     },

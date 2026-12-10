@@ -67,7 +67,7 @@ function SessionFormInner({
   initialMeta?: SessionUiMeta;
   saveSessionUiMeta: (sessionId: string, patch: SessionUiMeta) => void;
 }) {
-  const { doctors, addSession, updateSession, addSessionDate } = useAppState();
+  const { doctors, addSession, updateSession } = useAppState();
   const { doctorMeta } = usePortalUiMeta();
   const { showToast } = useToast();
 
@@ -107,7 +107,6 @@ function SessionFormInner({
   const [autoEnableDates, setAutoEnableDates] = useState(true);
   const [isActive, setIsActive] = useState(editingSession?.is_active ?? true);
   const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
 
   const toggleDay = (dayVal: number) => {
     setDaysOfWeek((prev) =>
@@ -132,7 +131,7 @@ function SessionFormInner({
   const cleanPrefix = (tokenPrefix || 'A').trim().toUpperCase().slice(0, 3);
   const optimalCapacity = computeOptimalCapacity(startTime, endTime, numericAvg);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (name.trim().length < 2) {
       setError('Enter a clear session name.');
@@ -163,64 +162,61 @@ function SessionFormInner({
       booking_opens_before_minutes: Number(bookingOpensBefore) || 1440,
     };
 
-    setSaving(true);
     setError('');
-    try {
-      let targetSessionId = editingSession?.id ?? '';
-      if (editingSession) {
-        await updateSession(editingSession.id, {
-          session_name: name.trim(),
-          start_time: startTime,
-          end_time: endTime,
-          token_limit: numericMax,
-          is_active: isActive,
-        });
+    if (editingSession) {
+      saveSessionUiMeta(editingSession.id, uiMetaPatch);
+      void updateSession(editingSession.id, {
+        session_name: name.trim(),
+        start_time: startTime,
+        end_time: endTime,
+        token_limit: numericMax,
+        is_active: isActive,
+      }).catch((err) => {
         showToast({
-          variant: 'success',
-          title: 'OPD Session Updated',
-          description: `${name.trim()} (${cleanPrefix}-series) saved.`,
+          variant: 'error',
+          title: 'Could Not Update Session',
+          description:
+            err instanceof Error ? err.message : 'Session changes were reverted.',
         });
-      } else {
-        const created = await addSession({
+      });
+      showToast({
+        variant: 'success',
+        title: 'OPD Session Updated',
+        description: `${name.trim()} (${cleanPrefix}-series) saved.`,
+      });
+    } else {
+      const datesToEnable = autoEnableDates
+        ? getMatchingUpcomingDates(daysOfWeek, 7)
+        : [];
+      void addSession(
+        {
           doctor_id: doctorId,
           session_name: name.trim(),
           start_time: startTime,
           end_time: endTime,
           token_limit: numericMax,
           is_active: isActive,
-        });
-        targetSessionId = created.id;
-
-        if (autoEnableDates && created.id) {
-          const matchingDates = getMatchingUpcomingDates(daysOfWeek, 7);
-          await Promise.allSettled(
-            matchingDates.map((session_date) =>
-              addSessionDate({
-                session_id: created.id,
-                session_date,
-                token_limit: numericMax,
-                is_enabled: true,
-              })
-            )
-          );
+        },
+        {
+          uiMeta: uiMetaPatch,
+          autoEnableDates: datesToEnable,
         }
-
+      ).catch((err) => {
         showToast({
-          variant: 'success',
-          title: 'OPD Session Created',
-          description: `${name.trim()} added for ${doctor?.full_name ?? 'doctor'}.`,
+          variant: 'error',
+          title: 'Could Not Create Session',
+          description:
+            err instanceof Error ? err.message : 'Session was removed.',
         });
-      }
+      });
 
-      if (targetSessionId) {
-        saveSessionUiMeta(targetSessionId, uiMetaPatch);
-      }
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save session.');
-    } finally {
-      setSaving(false);
+      showToast({
+        variant: 'success',
+        title: 'OPD Session Created',
+        description: `${name.trim()} added for ${doctor?.full_name ?? 'doctor'}.`,
+      });
     }
+    onClose();
   };
 
   return (
@@ -408,13 +404,12 @@ function SessionFormInner({
       </label>
 
       <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
-        <Button variant="outline" onClick={onClose} disabled={saving}>
+        <Button variant="outline" onClick={onClose}>
           Cancel
         </Button>
         <Button
           type="submit"
           leftIcon={<CalendarClock className="h-4 w-4" />}
-          isLoading={saving}
         >
           {editingSession ? 'Save Session' : 'Create Session'}
         </Button>

@@ -106,12 +106,19 @@ export default function ProfilePage() {
     setLoggingOut(true);
     try {
       await dataService.signOut();
-      await fetch('/auth/signout', { method: 'POST' });
       logoutUser();
       router.replace('/login');
-      router.refresh();
-    } finally {
-      setLoggingOut(false);
+      if (typeof window !== 'undefined') {
+        window.setTimeout(() => {
+          if (window.location.pathname !== '/login') {
+            window.location.replace('/login');
+          }
+        }, 1500);
+      }
+    } catch {
+      if (typeof window !== 'undefined') {
+        window.location.replace('/login');
+      }
     }
   };
 

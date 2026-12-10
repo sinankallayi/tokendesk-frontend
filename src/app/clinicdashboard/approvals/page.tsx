@@ -6,6 +6,8 @@ import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { SuperAdminDashboardClient } from '@/components/super-admin/SuperAdminDashboardClient';
 import { DashboardShellSkeleton } from '@/components/ui/Skeleton';
 
+export const instant = false;
+
 async function ApprovalsRedirectGate() {
   await connection();
 

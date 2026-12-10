@@ -10,10 +10,41 @@ import {
 
 const PROTECTED_PREFIXES = ['/clinicdashboard', '/dashboard', '/super-admin'];
 
+function normalizeProtectedNextPath(pathname: string): string {
+  if (pathname === '/dashboard') return '/clinicdashboard';
+  if (pathname.startsWith('/dashboard/')) {
+    return `/clinicdashboard${pathname.slice('/dashboard'.length)}`;
+  }
+  return pathname;
+}
+
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
   if (!isLiveAuthEnabled) {
+    return supabaseResponse;
+  }
+
+  const pathname = request.nextUrl.pathname;
+  const isProtected = PROTECTED_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+
+  // Zero-latency unauthenticated fast path: skip creating a Supabase client or
+  // calling getClaims() when no Supabase auth cookie (`sb-*`) is present.
+  const hasSupabaseCookie = request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith('sb-'));
+
+  if (!hasSupabaseCookie) {
+    if (isProtected) {
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = '/login';
+      loginUrl.searchParams.set('next', normalizeProtectedNextPath(pathname));
+      const redirectResponse = NextResponse.redirect(loginUrl);
+      redirectResponse.headers.set('Cache-Control', 'private, no-store');
+      return redirectResponse;
+    }
     return supabaseResponse;
   }
 
@@ -39,29 +70,20 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  let isAuthenticated = false;
+  let claimsUserId: string | null = null;
   try {
     const { data } = await supabase.auth.getClaims();
-    isAuthenticated = Boolean(data?.claims?.sub);
+    claimsUserId = typeof data?.claims?.sub === 'string' ? data.claims.sub : null;
   } catch {
-    isAuthenticated = false;
+    claimsUserId = null;
   }
 
-  const pathname = request.nextUrl.pathname;
-  const isProtected = PROTECTED_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-  );
+  const isAuthenticated = Boolean(claimsUserId);
 
   if (!isAuthenticated && isProtected) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = '/login';
-    const normalizedNext =
-      pathname === '/dashboard'
-        ? '/clinicdashboard'
-        : pathname.startsWith('/dashboard/')
-        ? `/clinicdashboard${pathname.slice('/dashboard'.length)}`
-        : pathname;
-    loginUrl.searchParams.set('next', normalizedNext);
+    loginUrl.searchParams.set('next', normalizeProtectedNextPath(pathname));
     const redirectResponse = NextResponse.redirect(loginUrl);
     supabaseResponse.cookies.getAll().forEach((cookie) => {
       redirectResponse.cookies.set(cookie);
@@ -71,54 +93,58 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (
-    isAuthenticated &&
+    claimsUserId &&
     (pathname === '/' ||
       pathname === '/login' ||
       pathname === '/register' ||
       pathname === '/clinic-status')
   ) {
     try {
-      const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser();
+      const { data: profileRow, error: profileError } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', claimsUserId)
+        .single();
 
-      if (!userError && user) {
-        const { data: profileRow, error: profileError } = await supabase
-          .from('profiles')
-          .select('role')
-          .eq('id', user.id)
-          .single();
+      if (!profileError && profileRow) {
+        let hasClinicApplication = false;
+        if (profileRow.role !== 'super_admin' && !isDashboardRole(profileRow.role)) {
+          const { data: applicantApps } = await supabase
+            .from('clinic_applications')
+            .select('id')
+            .limit(1);
+          hasClinicApplication =
+            Array.isArray(applicantApps) && applicantApps.length > 0;
+        }
 
-        if (!profileError && profileRow) {
-          let redirectTarget: string | null = null;
+        let redirectTarget: string | null = null;
 
-          if (pathname === '/' || pathname === '/clinic-status') {
-            if (profileRow.role === 'super_admin') {
-              redirectTarget = '/super-admin';
-            } else if (isDashboardRole(profileRow.role)) {
-              redirectTarget = '/clinicdashboard';
-            }
-          } else {
-            redirectTarget = resolvePostOtpRedirect(
-              profileRow.role,
-              request.nextUrl.searchParams.get('next')
-            );
+        if (pathname === '/' || pathname === '/clinic-status') {
+          if (profileRow.role === 'super_admin') {
+            redirectTarget = '/super-admin';
+          } else if (isDashboardRole(profileRow.role) || hasClinicApplication) {
+            redirectTarget = '/clinicdashboard';
           }
+        } else {
+          redirectTarget = resolvePostOtpRedirect(
+            profileRow.role,
+            request.nextUrl.searchParams.get('next'),
+            { hasClinicApplication }
+          );
+        }
 
-          if (redirectTarget && redirectTarget.split('?')[0] !== pathname) {
-            const targetUrl = new URL(redirectTarget, request.url);
-            const redirectResponse = NextResponse.redirect(targetUrl);
-            supabaseResponse.cookies.getAll().forEach((cookie) => {
-              redirectResponse.cookies.set(cookie);
-            });
-            redirectResponse.headers.set('Cache-Control', 'private, no-store');
-            return redirectResponse;
-          }
+        if (redirectTarget && redirectTarget.split('?')[0] !== pathname) {
+          const targetUrl = new URL(redirectTarget, request.url);
+          const redirectResponse = NextResponse.redirect(targetUrl);
+          supabaseResponse.cookies.getAll().forEach((cookie) => {
+            redirectResponse.cookies.set(cookie);
+          });
+          redirectResponse.headers.set('Cache-Control', 'private, no-store');
+          return redirectResponse;
         }
       }
     } catch {
-      // Fall through cleanly if user/profile lookup fails
+      // Fall through cleanly if profile lookup fails
     }
   }
 

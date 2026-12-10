@@ -98,6 +98,7 @@ export function PublicFooter() {
                 <li>
                   <Link
                     href="/clinicdashboard"
+                    prefetch={false}
                     className="hover:text-teal-700 transition-colors"
                   >
                     Clinic Portal
@@ -107,6 +108,7 @@ export function PublicFooter() {
                   <li>
                     <Link
                       href="/clinicdashboard/doctors"
+                      prefetch={false}
                       className="hover:text-teal-700 transition-colors"
                     >
                       Doctor Management
@@ -116,6 +118,7 @@ export function PublicFooter() {
                 <li>
                   <Link
                     href="/clinicdashboard/sessions"
+                    prefetch={false}
                     className="hover:text-teal-700 transition-colors"
                   >
                     OPD Session Config

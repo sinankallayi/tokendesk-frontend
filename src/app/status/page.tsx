@@ -7,6 +7,8 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import type { Profile } from '@/types/database';
 import PatientStatusClient from './PatientStatusClient';
 
+export const instant = false;
+
 async function getInitialUser(): Promise<Profile | null> {
   if (!isSupabaseConfigured || process.env.NEXT_PUBLIC_USE_MOCK_DATA === 'true') {
     return null;

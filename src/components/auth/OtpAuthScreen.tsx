@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -17,7 +17,7 @@ import { DEMO_OTP_CODE } from '@/lib/constants';
 import { normalizeMobileNumber, validateOtpCode } from '@/lib/auth/phone';
 import { resolvePostOtpRedirect, sanitizeNextPath } from '@/lib/auth/redirect';
 import { REGISTER_CLINIC_PATH } from '@/lib/clinics/clinic-approval';
-import { dataService } from '@/lib/services/dataService';
+import { dataService, type OtpAuthFlow } from '@/lib/services/dataService';
 import { OtpInput } from '@/components/auth/OtpInput';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -42,23 +42,50 @@ export function OtpAuthScreen() {
   const [normalizedDestination, setNormalizedDestination] = useState('');
 
   const [step, setStep] = useState<'identifier' | 'otp'>('identifier');
+  const [otpAuthFlow, setOtpAuthFlow] = useState<OtpAuthFlow>('supabase_otp');
   const [otp, setOtp] = useState('');
   const [error, setError] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
   const [resendSeconds, setResendSeconds] = useState(0);
+  const redirectStartedRef = useRef(false);
+  const navigationFallbackTimerRef = useRef<number | null>(null);
+
+  const navigateWithFailsafe = useCallback(
+    (target: string) => {
+      if (redirectStartedRef.current) return;
+      redirectStartedRef.current = true;
+      router.replace(target);
+      if (typeof window !== 'undefined') {
+        if (navigationFallbackTimerRef.current !== null) {
+          window.clearTimeout(navigationFallbackTimerRef.current);
+        }
+        navigationFallbackTimerRef.current = window.setTimeout(() => {
+          const pathNow = window.location.pathname;
+          if (pathNow === '/login' || pathNow === '/register') {
+            window.location.replace(target);
+          }
+        }, 2500);
+      }
+    },
+    [router]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (navigationFallbackTimerRef.current !== null) {
+        window.clearTimeout(navigationFallbackTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (isMockMode || !isHydrated || !currentUser || isVerifying) return;
     const target = resolvePostOtpRedirect(currentUser.role, nextPath);
     if (target && target !== '/login' && target !== '/register') {
-      if (typeof window !== 'undefined') {
-        window.location.replace(target);
-      } else {
-        router.replace(target);
-      }
+      navigateWithFailsafe(target);
     }
-  }, [isMockMode, isHydrated, currentUser, isVerifying, nextPath, router]);
+  }, [isMockMode, isHydrated, currentUser, isVerifying, nextPath, navigateWithFailsafe]);
 
   useEffect(() => {
     if (resendSeconds <= 0) return;
@@ -70,33 +97,44 @@ export function OtpAuthScreen() {
 
   const dispatchOtp = async (targetDestination: string) => {
     setIsSending(true);
-    const res = await dataService.sendOtp({
-      channel: 'phone',
-      destination: targetDestination,
-      shouldCreateUser: true,
-    });
-    setIsSending(false);
+    try {
+      const res = await dataService.sendOtp({
+        channel: 'phone',
+        destination: targetDestination,
+        shouldCreateUser: true,
+      });
 
-    if (!res.sent) {
-      setError(res.error ?? 'Failed to dispatch OTP. Please try again.');
+      if (!res.sent) {
+        setError(res.error ?? 'Failed to dispatch OTP. Please try again.');
+        return false;
+      }
+
+      setNormalizedDestination(targetDestination);
+      setOtpAuthFlow(res.authFlow ?? 'supabase_otp');
+      setOtp('');
+      setStep('otp');
+      setResendSeconds(60);
+
+      showToast({
+        variant: 'info',
+        title: 'OTP Dispatched',
+        description:
+          res.mode === 'mock'
+            ? `Mock code sent to ${targetDestination}. Demo code: ${DEMO_OTP_CODE}`
+            : res.authFlow === 'applicant_test_otp'
+            ? `Test OTP active for clinic application ${targetDestination}. Enter 123456 to continue.`
+            : `Verification code sent to ${targetDestination}.`,
+      });
+
+      return true;
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to send OTP right now. Please try again.'
+      );
       return false;
+    } finally {
+      setIsSending(false);
     }
-
-    setNormalizedDestination(targetDestination);
-    setOtp('');
-    setStep('otp');
-    setResendSeconds(60);
-
-    showToast({
-      variant: 'info',
-      title: 'OTP Dispatched',
-      description:
-        res.mode === 'mock'
-          ? `Mock code sent to ${targetDestination}. Demo code: ${DEMO_OTP_CODE}`
-          : `Verification code sent to ${targetDestination}.`,
-    });
-
-    return true;
   };
 
   const handleSendOtp = async (e: React.FormEvent) => {
@@ -129,55 +167,64 @@ export function OtpAuthScreen() {
     }
 
     setIsVerifying(true);
-    const res = await dataService.verifyOtp({
-      channel: 'phone',
-      destination: normalizedDestination,
-      token: otpCheck.token,
-    });
-
-    if (!res.verified) {
-      setIsVerifying(false);
-      setError(
-        res.error ?? 'Invalid or expired OTP code. Please double-check and try again.'
-      );
-      return;
-    }
-
-    if (res.mode === 'supabase' && res.profile) {
-      loginUser(res.profile);
-      const canAccessDashboard = isDashboardRole(res.profile.role);
-
-      showToast({
-        variant: 'success',
-        title: 'OTP Verified',
-        description: canAccessDashboard
-          ? `Signed in as ${res.profile.full_name}.`
-          : 'Signed in with mobile OTP. Welcome to TokenDesk.',
+    try {
+      const res = await dataService.verifyOtp({
+        channel: 'phone',
+        destination: normalizedDestination,
+        token: otpCheck.token,
+        authFlow: otpAuthFlow,
       });
 
-      const target = resolvePostOtpRedirect(res.profile.role, nextPath);
-      if (typeof window !== 'undefined') {
-        window.location.replace(target);
-      } else {
-        router.replace(target);
+      if (!res.verified) {
+        setIsVerifying(false);
+        setError(
+          res.error ?? 'Invalid or expired OTP code. Please double-check and try again.'
+        );
+        return;
       }
-      return;
+
+      if (res.mode === 'supabase' && res.profile) {
+        loginUser(res.profile);
+        const canAccessDashboard =
+          isDashboardRole(res.profile.role) || Boolean(res.hasClinicApplication);
+
+        showToast({
+          variant: 'success',
+          title: 'OTP Verified',
+          description: canAccessDashboard
+            ? `Signed in as ${res.profile.full_name}.`
+            : 'Signed in with mobile OTP. Welcome to TokenDesk.',
+        });
+
+        const target = resolvePostOtpRedirect(res.profile.role, nextPath, {
+          hasClinicApplication: res.hasClinicApplication,
+        });
+        navigateWithFailsafe(target);
+        return;
+      }
+
+      const defaultClinic = clinics[0];
+      loginUser({
+        id: `prof-${Date.now().toString(36)}`,
+        full_name:
+          mockRole === 'clinic_admin' ? 'Dr. Rajesh Menon' : 'Manoj Subramanian',
+        phone: normalizedDestination,
+        email: 'rajesh.menon@apexheart.in',
+        role: mockRole,
+        clinic_id: mockRole === 'clinic_admin' ? defaultClinic?.id ?? null : null,
+        created_at: new Date().toISOString(),
+      });
+
+      setIsVerifying(false);
+      router.replace(resolvePostOtpRedirect(mockRole, nextPath));
+    } catch (err) {
+      setIsVerifying(false);
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to verify OTP right now. Please try again.'
+      );
     }
-
-    const defaultClinic = clinics[0];
-    loginUser({
-      id: `prof-${Date.now().toString(36)}`,
-      full_name:
-        mockRole === 'clinic_admin' ? 'Dr. Rajesh Menon' : 'Manoj Subramanian',
-      phone: normalizedDestination,
-      email: 'rajesh.menon@apexheart.in',
-      role: mockRole,
-      clinic_id: mockRole === 'clinic_admin' ? defaultClinic?.id ?? null : null,
-      created_at: new Date().toISOString(),
-    });
-
-    setIsVerifying(false);
-    router.replace(resolvePostOtpRedirect(mockRole, nextPath));
   };
 
   const fillDemoCredentials = () => {

@@ -31,7 +31,9 @@ export type PublicSessionDate = {
   session_id: string;
   date: string;
   token_limit: number;
+  current_token: number | null;
   next_token: number | null;
+  queue_updated_at: string | null;
 };
 
 export type PublicBookingDirectory = {
@@ -73,7 +75,9 @@ type SessionDateRow = {
 
 type QueueStateRow = {
   session_date_id: string;
+  current_token: number | null;
   next_token: number;
+  updated_at: string | null;
 };
 
 function getDbClient(): SupabaseClient {
@@ -171,14 +175,14 @@ export async function fetchPublicBookingDirectory(): Promise<PublicBookingDirect
   const queueResult = dates.length
     ? await db
         .from('queue_states')
-        .select('session_date_id, next_token')
+        .select('session_date_id, current_token, next_token, updated_at')
         .in('session_date_id', dates.map((date) => date.id))
     : { data: [], error: null };
   throwIfError(queueResult.error);
 
   const queueStates = (queueResult.data ?? []) as QueueStateRow[];
-  const nextTokenByDate = new Map(
-    queueStates.map((queue) => [queue.session_date_id, queue.next_token])
+  const queueByDate = new Map(
+    queueStates.map((queue) => [queue.session_date_id, queue])
   );
 
   return {
@@ -197,13 +201,18 @@ export async function fetchPublicBookingDirectory(): Promise<PublicBookingDirect
       start_time: session.start_time,
       end_time: session.end_time,
     })),
-    dates: dates.map((date) => ({
-      id: date.id,
-      session_id: date.session_id,
-      date: date.session_date,
-      token_limit: date.token_limit,
-      next_token: nextTokenByDate.get(date.id) ?? null,
-    })),
+    dates: dates.map((date) => {
+      const queue = queueByDate.get(date.id);
+      return {
+        id: date.id,
+        session_id: date.session_id,
+        date: date.session_date,
+        token_limit: date.token_limit,
+        current_token: queue?.current_token ?? null,
+        next_token: queue?.next_token ?? null,
+        queue_updated_at: queue?.updated_at ?? null,
+      };
+    }),
   };
 }
 
@@ -360,6 +369,7 @@ function extractGuestBookingPayload(payload: unknown): {
   bookingId: string;
   tokenNumber: number;
   bookedAt: string | null;
+  statusToken: string | null;
 } | null {
   if (!payload || typeof payload !== 'object') return null;
   const root = payload as Record<string, unknown>;
@@ -390,9 +400,15 @@ function extractGuestBookingPayload(payload: unknown): {
       : typeof source.booked_at === 'string'
         ? source.booked_at
         : null;
+  const statusToken =
+    typeof source.statusToken === 'string' && source.statusToken.trim()
+      ? source.statusToken.trim()
+      : typeof source.status_token === 'string' && source.status_token.trim()
+        ? source.status_token.trim()
+        : null;
 
   if (!bookingId || tokenNumber === null) return null;
-  return { bookingId, tokenNumber, bookedAt };
+  return { bookingId, tokenNumber, bookedAt, statusToken };
 }
 
 export async function createOnlineBooking(input: {
@@ -401,7 +417,12 @@ export async function createOnlineBooking(input: {
   patientPhone: string;
   patientGender: PatientGender;
   bookingFor?: BookingForMode;
-}): Promise<{ bookingId: string; tokenNumber: number; bookedAt: string | null }> {
+}): Promise<{
+  bookingId: string;
+  tokenNumber: number;
+  bookedAt: string | null;
+  statusToken: string | null;
+}> {
   const patientName = input.patientName.trim();
   if (patientName.length < 2) {
     throw new PublicBookingError(
@@ -483,6 +504,7 @@ export async function createOnlineBooking(input: {
       bookingId: result.id,
       tokenNumber: result.token_number,
       bookedAt: result.booked_at,
+      statusToken: null,
     };
   }
 

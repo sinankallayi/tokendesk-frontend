@@ -7,6 +7,8 @@ import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { isDashboardRole, type Profile } from '@/types/database';
 
+export const instant = false;
+
 async function SuperAdminAuthGate({ children }: { children: React.ReactNode }) {
   await connection();
 

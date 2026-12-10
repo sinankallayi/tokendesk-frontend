@@ -63,7 +63,6 @@ export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | n
     setLoggingOut(true);
     try {
       await dataService.signOut();
-      await fetch('/auth/signout', { method: 'POST' });
       logoutUser();
       setMobileOpen(false);
       showToast({
@@ -71,14 +70,18 @@ export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | n
         title: 'Signed Out',
         description: 'You have been logged out.',
       });
+      router.replace('/login');
+      if (typeof window !== 'undefined') {
+        window.setTimeout(() => {
+          if (window.location.pathname !== '/login') {
+            window.location.replace('/login');
+          }
+        }, 1500);
+      }
+    } catch {
       if (typeof window !== 'undefined') {
         window.location.replace('/login');
-      } else {
-        router.replace('/login');
-        router.refresh();
       }
-    } finally {
-      setLoggingOut(false);
     }
   };
 

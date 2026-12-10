@@ -88,7 +88,9 @@ export function SuperAdminDashboardClient() {
   const [clinicToDelete, setClinicToDelete] = useState<BackendClinicRecord | null>(null);
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
 
-  const isSuperAdmin = currentUser?.role === 'super_admin';
+  // SuperAdminLayout already enforces super_admin on the server, so start fetching
+  // immediately without waiting for client AppState hydration.
+  const isSuperAdmin = currentUser ? currentUser.role === 'super_admin' : true;
 
   const loadApprovals = useCallback(
     async (background = false) => {
@@ -118,12 +120,11 @@ export function SuperAdminDashboardClient() {
   );
 
   useEffect(() => {
-    if (!isHydrated) return;
     const timer = window.setTimeout(() => {
       void loadApprovals(false);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [isHydrated, loadApprovals]);
+  }, [loadApprovals]);
 
   const counts = useMemo<AdminApprovalCounts>(() => {
     if (isLoading && clinics.length === 0) return serverCounts;

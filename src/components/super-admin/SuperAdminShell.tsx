@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -27,7 +27,7 @@ export function SuperAdminShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { currentUser, logoutUser } = useAppState();
+  const { currentUser, loginUser, logoutUser } = useAppState();
   const { showToast } = useToast();
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -35,26 +35,37 @@ export function SuperAdminShell({
 
   const activeUser = currentUser ?? initialUser;
 
+  useEffect(() => {
+    if (!initialUser || currentUser) return;
+    const timer = window.setTimeout(() => {
+      loginUser(initialUser);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [initialUser, currentUser, loginUser]);
+
   const handleLogout = async () => {
     if (loggingOut) return;
     setLoggingOut(true);
     try {
       await dataService.signOut();
-      await fetch('/auth/signout', { method: 'POST' });
       logoutUser();
       showToast({
         variant: 'info',
         title: 'Signed Out',
         description: 'Super Admin session ended.',
       });
+      router.replace('/login');
+      if (typeof window !== 'undefined') {
+        window.setTimeout(() => {
+          if (window.location.pathname !== '/login') {
+            window.location.replace('/login');
+          }
+        }, 1500);
+      }
+    } catch {
       if (typeof window !== 'undefined') {
         window.location.replace('/login');
-      } else {
-        router.replace('/login');
-        router.refresh();
       }
-    } finally {
-      setLoggingOut(false);
     }
   };
 

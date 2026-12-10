@@ -1,13 +1,16 @@
-import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  clearBrowserAuthCache,
+  clearSupabaseAuthCookiesClient,
+  getBrowserAuthHeaders,
+  getSupabaseClient,
+  isSupabaseConfigured,
+  setCachedBrowserAccessToken,
+} from '@/lib/supabase/client';
 import { mapSupabaseAuthError, type AuthErrorKind } from '@/lib/auth/errors';
 import { normalizeMobileNumber } from '@/lib/auth/phone';
-import {
-  activateApprovedClinicRequest,
-  claimApprovedGuestApplicationRequest,
-  fetchMyClinicApplications,
-  isClinicAwaitingOtpActivation,
-} from '@/lib/clinics/clinic-approval';
-import type { Profile } from '@/types/database';
+import { claimApprovedGuestApplicationRequest } from '@/lib/clinics/clinic-approval';
+import { isDashboardRole, type Profile } from '@/types/database';
 
 const useMockMode =
   !isSupabaseConfigured || process.env.NEXT_PUBLIC_USE_MOCK_DATA === 'true';
@@ -32,9 +35,12 @@ export interface ClinicActivationOtpVerifyResult {
   errorKind?: AuthErrorKind;
 }
 
+export type OtpAuthFlow = 'supabase_otp' | 'applicant_test_otp';
+
 export interface SendOtpResult {
   sent: boolean;
   mode: 'supabase' | 'mock';
+  authFlow?: OtpAuthFlow;
   error?: string;
   errorKind?: AuthErrorKind;
 }
@@ -43,8 +49,45 @@ export interface VerifyOtpResult {
   verified: boolean;
   mode: 'supabase' | 'mock';
   profile?: Profile | null;
+  hasClinicApplication?: boolean;
   error?: string;
   errorKind?: AuthErrorKind;
+}
+
+function extractTestOtpErrorMessage(payload: unknown, fallback: string): string {
+  if (!payload || typeof payload !== 'object') return fallback;
+  const record = payload as Record<string, unknown>;
+  if (typeof record.error === 'string' && record.error.trim()) return record.error;
+  if (record.error && typeof record.error === 'object') {
+    const nested = (record.error as Record<string, unknown>).message;
+    if (typeof nested === 'string' && nested.trim()) return nested;
+  }
+  if (typeof record.message === 'string' && record.message.trim()) return record.message;
+  return fallback;
+}
+
+function extractSessionTokens(
+  payload: unknown
+): { accessToken: string; refreshToken: string } | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const root = payload as Record<string, unknown>;
+  const candidates: Array<Record<string, unknown> | undefined> = [
+    root,
+    root.session as Record<string, unknown> | undefined,
+    root.data as Record<string, unknown> | undefined,
+    (root.data as Record<string, unknown> | undefined)?.session as
+      | Record<string, unknown>
+      | undefined,
+  ];
+  for (const candidate of candidates) {
+    if (!candidate || typeof candidate !== 'object') continue;
+    const access = candidate.access_token;
+    const refresh = candidate.refresh_token;
+    if (typeof access === 'string' && access && typeof refresh === 'string' && refresh) {
+      return { accessToken: access, refreshToken: refresh };
+    }
+  }
+  return null;
 }
 
 function mapDbProfileToUiProfile(
@@ -113,6 +156,26 @@ export const dataService = {
 
       if (error) {
         const mapped = mapSupabaseAuthError(error, 'send_otp');
+
+        if (mapped.kind === 'test_mode_only') {
+          try {
+            const testOtpRes = await fetch('/api/auth/applicant-test-otp/send', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ phone: params.destination }),
+            });
+            if (testOtpRes.ok) {
+              return {
+                sent: true,
+                mode: 'supabase',
+                authFlow: 'applicant_test_otp',
+              };
+            }
+          } catch {
+            // Fall through cleanly to the mapped Supabase error below
+          }
+        }
+
         return {
           sent: false,
           mode: 'supabase',
@@ -121,7 +184,7 @@ export const dataService = {
         };
       }
 
-      return { sent: true, mode: 'supabase' };
+      return { sent: true, mode: 'supabase', authFlow: 'supabase_otp' };
     }
 
     return { sent: true, mode: 'mock' };
@@ -131,6 +194,7 @@ export const dataService = {
     channel: 'phone' | 'email';
     destination: string;
     token: string;
+    authFlow?: OtpAuthFlow;
   }): Promise<VerifyOtpResult> {
     const supabase = getSupabaseClient();
 
@@ -144,35 +208,105 @@ export const dataService = {
         };
       }
 
-      const { data, error } = await supabase.auth.verifyOtp({
-        phone: params.destination,
-        token: params.token,
-        type: 'sms',
-      });
+      let verifiedSession = null as {
+        access_token?: string;
+        user: { id: string; phone?: string; email?: string };
+      } | null;
 
-      if (error) {
-        const mapped = mapSupabaseAuthError(error, 'verify_otp');
-        return {
-          verified: false,
-          mode: 'supabase',
-          error: mapped.message,
-          errorKind: mapped.kind,
+      if (params.authFlow === 'applicant_test_otp') {
+        let verifyPayload: unknown = null;
+        let verifyRes: Response;
+        try {
+          verifyRes = await fetch('/api/auth/applicant-test-otp/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              phone: params.destination,
+              token: params.token,
+            }),
+          });
+          verifyPayload = await verifyRes.json().catch(() => null);
+        } catch {
+          return {
+            verified: false,
+            mode: 'supabase',
+            error: 'Unable to reach applicant OTP verification service. Please try again.',
+            errorKind: 'network',
+          };
+        }
+
+        const tokens = extractSessionTokens(verifyPayload);
+        if (!verifyRes.ok || !tokens) {
+          return {
+            verified: false,
+            mode: 'supabase',
+            error: extractTestOtpErrorMessage(
+              verifyPayload,
+              'Invalid or unavailable test OTP code. Please try again.'
+            ),
+            errorKind: 'invalid_otp',
+          };
+        }
+
+        const { data: sessionData, error: sessionErr } = await supabase.auth.setSession({
+          access_token: tokens.accessToken,
+          refresh_token: tokens.refreshToken,
+        });
+
+        if (sessionErr || !sessionData.session || !sessionData.user) {
+          const mapped = sessionErr
+            ? mapSupabaseAuthError(sessionErr, 'verify_otp')
+            : null;
+          return {
+            verified: false,
+            mode: 'supabase',
+            error: mapped?.message ?? 'Verification did not return an active session.',
+            errorKind: mapped?.kind ?? 'unknown',
+          };
+        }
+
+        setCachedBrowserAccessToken(sessionData.session.access_token);
+        verifiedSession = {
+          access_token: sessionData.session.access_token,
+          user: sessionData.user,
         };
-      }
+      } else {
+        const { data, error } = await supabase.auth.verifyOtp({
+          phone: params.destination,
+          token: params.token,
+          type: 'sms',
+        });
 
-      if (!data.session || !data.user) {
-        return {
-          verified: false,
-          mode: 'supabase',
-          error: 'Verification did not return an active session.',
-          errorKind: 'unknown',
+        if (error) {
+          const mapped = mapSupabaseAuthError(error, 'verify_otp');
+          return {
+            verified: false,
+            mode: 'supabase',
+            error: mapped.message,
+            errorKind: mapped.kind,
+          };
+        }
+
+        if (!data.session || !data.user) {
+          return {
+            verified: false,
+            mode: 'supabase',
+            error: 'Verification did not return an active session.',
+            errorKind: 'unknown',
+          };
+        }
+
+        setCachedBrowserAccessToken(data.session.access_token);
+        verifiedSession = {
+          access_token: data.session.access_token,
+          user: data.user,
         };
       }
 
       const { data: profileRow, error: profileErr } = await supabase
         .from('profiles')
         .select('id, full_name, mobile_number, role, created_at')
-        .eq('id', data.user.id)
+        .eq('id', verifiedSession.user.id)
         .single();
 
       if (profileErr || !profileRow) {
@@ -186,18 +320,34 @@ export const dataService = {
 
       let profile = mapDbProfileToUiProfile(
         profileRow,
-        data.user.phone ?? params.destination,
-        data.user.email ?? ''
+        verifiedSession.user.phone ?? params.destination,
+        verifiedSession.user.email ?? ''
       );
 
-      if (profile.role !== 'super_admin') {
+      let hasClinicApplication = false;
+
+      // Dashboard roles and Super Admins already have a direct destination;
+      // only normal users check Supabase clinic_applications so login never stalls.
+      if (profile.role !== 'super_admin' && !isDashboardRole(profile.role)) {
         try {
-          const myApplications = await fetchMyClinicApplications();
-          const unclaimedApprovedApp = myApplications.find(
-            (item) =>
-              item.record_type === 'application' &&
-              item.approval_status === 'approved' &&
-              !item.claimed_clinic_id
+          const untypedSupabase = supabase as unknown as SupabaseClient;
+          const { data: appRows } = await untypedSupabase
+            .from('clinic_applications')
+            .select('id, status, claimed_clinic_id')
+            .is('archived_at', null)
+            .limit(5);
+
+          const applications = Array.isArray(appRows)
+            ? (appRows as Array<{
+                id: string;
+                status?: string | null;
+                claimed_clinic_id?: string | null;
+              }>)
+            : [];
+          hasClinicApplication = applications.length > 0;
+
+          const unclaimedApprovedApp = applications.find(
+            (item) => item.status === 'approved' && !item.claimed_clinic_id
           );
           if (unclaimedApprovedApp) {
             await claimApprovedGuestApplicationRequest(unclaimedApprovedApp.id);
@@ -205,22 +355,9 @@ export const dataService = {
             if (refreshedProfile) {
               profile = refreshedProfile;
             }
-          } else {
-            const awaitingActivationClinic = myApplications.find(
-              (item) =>
-                item.record_type !== 'application' &&
-                isClinicAwaitingOtpActivation(item)
-            );
-            if (awaitingActivationClinic) {
-              await activateApprovedClinicRequest(awaitingActivationClinic.id);
-              const refreshedProfile = await this.fetchCurrentProfile();
-              if (refreshedProfile) {
-                profile = refreshedProfile;
-              }
-            }
           }
         } catch {
-          // Non-blocking: keep verified profile if clinic claim/activation is unavailable
+          // Non-blocking: keep verified profile if clinic claim lookup is unavailable
         }
       }
 
@@ -228,6 +365,7 @@ export const dataService = {
         verified: true,
         mode: 'supabase',
         profile,
+        hasClinicApplication,
       };
     }
 
@@ -244,12 +382,17 @@ export const dataService = {
     }
 
     const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser();
+      data: { session },
+      error: sessionError,
+    } = await supabase.auth.getSession();
 
-    if (userError || !user) {
+    const user = session?.user ?? null;
+    if (sessionError || !user) {
       return null;
+    }
+
+    if (session?.access_token) {
+      setCachedBrowserAccessToken(session.access_token);
     }
 
     const { data: profileRow, error: profileError } = await supabase
@@ -476,10 +619,45 @@ export const dataService = {
   async signOut(): Promise<{ ok: boolean; error?: string }> {
     const supabase = getSupabaseClient();
     if (!useMockMode && supabase) {
-      const { error } = await supabase.auth.signOut();
-      if (error) {
-        return { ok: false, error: error.message };
+      const capturedHeaders = await Promise.race([
+        getBrowserAuthHeaders().catch(() => ({} as Record<string, string>)),
+        new Promise<Record<string, string>>((resolve) =>
+          setTimeout(() => resolve({}), 150)
+        ),
+      ]);
+
+      clearBrowserAuthCache();
+
+      await Promise.race([
+        supabase.auth.signOut({ scope: 'local' }).catch(() => null),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 400)),
+      ]);
+
+      clearSupabaseAuthCookiesClient();
+
+      if (typeof fetch === 'function') {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 1200);
+        try {
+          await fetch('/auth/signout', {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+              Accept: 'application/json',
+              'x-tokendesk-signout': '1',
+              ...capturedHeaders,
+            },
+            signal: controller.signal,
+          });
+        } catch {
+          // Bounded timeout: cookies were already expired on client above.
+        } finally {
+          clearTimeout(timer);
+        }
       }
+    } else {
+      clearBrowserAuthCache();
+      clearSupabaseAuthCookiesClient();
     }
     return { ok: true };
   },

@@ -1,6 +1,8 @@
 import React, { Suspense } from 'react';
 import { redirect } from 'next/navigation';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { DashboardShell } from '@/components/layout/DashboardShell';
+import type { BackendClinicRecord } from '@/lib/clinics/clinic-approval';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { isDashboardRole, type Profile } from '@/types/database';
@@ -31,18 +33,82 @@ async function DashboardAuthGate({ children }: { children: React.ReactNode }) {
     redirect('/login?next=/clinicdashboard');
   }
 
-  const { data: profileRow, error: profileError } = await supabase
-    .from('profiles')
-    .select('id, full_name, mobile_number, role, created_at')
-    .eq('id', user.id)
-    .single();
+  const untypedSupabase = supabase as unknown as SupabaseClient;
+
+  // Fetch profile and clinic rows in parallel so Clinic Owner navigation saves a roundtrip.
+  const [profileQuery, clinicsQuery] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('id, full_name, mobile_number, role, created_at')
+      .eq('id', user.id)
+      .single(),
+    untypedSupabase
+      .from('clinics')
+      .select(
+        'id, clinic_name, owner_id, phone_number, email, address, city, state, is_active, approval_status, rejection_reason, admin_otp_verified, otp_verified_at, created_at'
+      )
+      .is('deleted_at', null)
+      .order('created_at', { ascending: false }),
+  ]);
+
+  const { data: profileRow, error: profileError } = profileQuery;
 
   if (profileError || !profileRow) {
     redirect('/login');
   }
 
-  // Normal users ('user') stay on the main public site rather than clinic dashboard.
-  if (!isDashboardRole(profileRow.role)) {
+  const isClinicRole = isDashboardRole(profileRow.role);
+
+  let initialClinics: BackendClinicRecord[] = [];
+  if (isClinicRole && Array.isArray(clinicsQuery.data)) {
+    initialClinics = clinicsQuery.data.map((row) => ({
+      ...(row as BackendClinicRecord),
+      record_type: 'clinic' as const,
+    }));
+  }
+
+  if (initialClinics.length === 0) {
+    const { data: appRows } = await untypedSupabase
+      .from('clinic_applications')
+      .select(
+        'id, clinic_name, clinic_type, registration_number, phone_number, clinic_email, address, city, state, status, rejection_reason, admin_full_name, admin_mobile_number, admin_email, claimed_clinic_id, submitted_at'
+      )
+      .is('archived_at', null)
+      .order('submitted_at', { ascending: false });
+
+    if (Array.isArray(appRows)) {
+      initialClinics = appRows.map((row) => {
+        const rec = row as Record<string, unknown>;
+        return {
+          id: String(rec.id ?? ''),
+          record_type: 'application' as const,
+          clinic_name: String(rec.clinic_name ?? ''),
+          clinic_type: (rec.clinic_type as string | null) ?? null,
+          registration_number: (rec.registration_number as string | null) ?? null,
+          owner_id: profileRow.id,
+          phone_number: String(rec.phone_number ?? ''),
+          clinic_email: (rec.clinic_email as string | null) ?? null,
+          admin_full_name: (rec.admin_full_name as string | null) ?? null,
+          admin_mobile_number: (rec.admin_mobile_number as string | null) ?? null,
+          admin_email: (rec.admin_email as string | null) ?? null,
+          email: (rec.clinic_email as string | null) ?? null,
+          address: (rec.address as string | null) ?? null,
+          city: (rec.city as string | null) ?? null,
+          state: (rec.state as string | null) ?? null,
+          is_active: false,
+          approval_status: (rec.status as BackendClinicRecord['approval_status']) ?? 'pending',
+          rejection_reason: (rec.rejection_reason as string | null) ?? null,
+          admin_otp_verified: false,
+          claimed_clinic_id: (rec.claimed_clinic_id as string | null) ?? null,
+          submitted_at: (rec.submitted_at as string | null) ?? null,
+          created_at: String(rec.submitted_at ?? ''),
+        };
+      });
+    }
+  }
+
+  // Normal users ('user') stay on the main public site unless they have a clinic application.
+  if (!isClinicRole && initialClinics.length === 0) {
     redirect('/');
   }
 
@@ -57,7 +123,11 @@ async function DashboardAuthGate({ children }: { children: React.ReactNode }) {
     created_at: profileRow.created_at ?? '',
   };
 
-  return <DashboardShell initialUser={initialUser}>{children}</DashboardShell>;
+  return (
+    <DashboardShell initialUser={initialUser} initialClinics={initialClinics}>
+      {children}
+    </DashboardShell>
+  );
 }
 
 export default async function DashboardLayout({

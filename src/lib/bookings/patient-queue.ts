@@ -227,3 +227,150 @@ export async function cancelMyBookingRequest(
   const data = await readJsonResponse<{ booking: CancelledBookingResult }>(res);
   return data.booking;
 }
+
+export interface GuestBookingPass {
+  bookingId: string;
+  tokenNumber: number;
+  bookedAt: string | null;
+  statusToken: string | null;
+  patientName: string;
+  patientPhone: string;
+  clinicId: string;
+  clinicName: string;
+  doctorId: string;
+  doctorName: string;
+  doctorSpecialization: string | null;
+  sessionId: string;
+  sessionName: string;
+  sessionDateId: string;
+  sessionDate: string;
+  startTime: string;
+  endTime: string;
+}
+
+export interface PublicGuestQueueResponseEntry {
+  booking_id: string;
+  patient_name: string;
+  token_number: number;
+  booking_status: string;
+  booked_at: string | null;
+  session_date_id: string;
+  session_date: string | null;
+  session_name: string | null;
+  start_time: string | null;
+  end_time: string | null;
+  doctor_name: string | null;
+  doctor_specialization: string | null;
+  clinic_id: string | null;
+  clinic_name: string | null;
+  current_token: number;
+  next_token: number;
+  patients_ahead: number;
+  queue_updated_at: string | null;
+}
+
+const GUEST_PASSES_STORAGE_KEY = 'tokendesk_guest_booking_passes_v1';
+
+const VALID_BOOKING_STATUSES: ReadonlySet<LiveBookingStatus> = new Set([
+  'booked',
+  'waiting',
+  'consulting',
+  'completed',
+  'cancelled',
+  'skipped',
+]);
+
+function normalizeLiveBookingStatus(value: string): LiveBookingStatus {
+  const normalized = value.trim().toLowerCase() as LiveBookingStatus;
+  return VALID_BOOKING_STATUSES.has(normalized) ? normalized : 'booked';
+}
+
+export function loadGuestBookingPassesLocal(): GuestBookingPass[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(GUEST_PASSES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is GuestBookingPass =>
+          Boolean(item) &&
+          typeof item === 'object' &&
+          typeof (item as GuestBookingPass).bookingId === 'string' &&
+          typeof (item as GuestBookingPass).tokenNumber === 'number' &&
+          typeof (item as GuestBookingPass).sessionDateId === 'string'
+      )
+      .slice(0, 12);
+  } catch {
+    return [];
+  }
+}
+
+export function saveGuestBookingPassLocal(
+  pass: GuestBookingPass
+): GuestBookingPass[] {
+  const existing = loadGuestBookingPassesLocal().filter(
+    (item) => item.bookingId !== pass.bookingId
+  );
+  const nextList = [pass, ...existing].slice(0, 12);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(
+        GUEST_PASSES_STORAGE_KEY,
+        JSON.stringify(nextList)
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+  return nextList;
+}
+
+export async function fetchPublicGuestBookingQueue(
+  bookingId: string,
+  credentials: { phone?: string | null; statusToken?: string | null }
+): Promise<PatientLiveQueueEntry> {
+  const trimmedId = bookingId.trim();
+  const phone = credentials.phone?.trim() || null;
+  const statusToken = credentials.statusToken?.trim() || null;
+
+  const query = phone ? `?phone=${encodeURIComponent(phone)}` : '';
+  const url = `/api/public/bookings/${encodeURIComponent(trimmedId)}/queue${query}`;
+  const headers: Record<string, string> = {};
+  if (statusToken) {
+    headers['x-booking-status-token'] = statusToken;
+  }
+
+  const res = await fetch(url, {
+    method: 'GET',
+    cache: 'no-store',
+    ...(Object.keys(headers).length > 0 ? { headers } : {}),
+  });
+
+  const data = await readJsonResponse<{ queue: PublicGuestQueueResponseEntry }>(res);
+  const q = data.queue;
+  return {
+    booking_id: q.booking_id,
+    patient_id: '',
+    patient_name: q.patient_name,
+    session_date_id: q.session_date_id,
+    session_date: q.session_date,
+    session_name: q.session_name,
+    start_time: q.start_time,
+    end_time: q.end_time,
+    doctor_id: null,
+    doctor_name: q.doctor_name,
+    doctor_specialization: q.doctor_specialization,
+    clinic_id: q.clinic_id,
+    clinic_name: q.clinic_name,
+    token_number: q.token_number,
+    booking_type: 'online',
+    booking_status: normalizeLiveBookingStatus(q.booking_status),
+    booked_at: q.booked_at,
+    current_token: q.current_token,
+    next_token: q.next_token,
+    patients_ahead: q.patients_ahead,
+    queue_updated_at: q.queue_updated_at,
+  };
+}
