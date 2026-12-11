@@ -30,7 +30,7 @@ export function PublicFooter() {
             </p>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800 border border-teal-100">
               <ShieldCheck className="h-3.5 w-3.5" />
-              Supabase + PostgreSQL Ready
+              Verified Clinic OPD Platform
             </div>
           </div>
 
@@ -130,20 +130,19 @@ export function PublicFooter() {
 
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 mb-3">
-              Platform Stack
+              Why TokenDesk
             </h4>
             <p className="text-sm text-slate-500 leading-relaxed">
-              Next.js App Router, TypeScript, Tailwind CSS, and Supabase JS
-              client mapped cleanly to <code className="text-xs">profiles</code>,{' '}
-              <code className="text-xs">clinics</code>, and{' '}
-              <code className="text-xs">doctors</code>.
+              Built for clinics, polyclinics, and multi-specialty centers to
+              reduce waiting room crowding, streamline daily OPD shifts, and
+              keep patients informed in real time.
             </p>
           </div>
         </div>
 
         <div className="mt-10 pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
           <p>© 2026 TokenDesk Medical SaaS. All rights reserved.</p>
-          <p>Responsive Clinical UI · PostgreSQL RLS Protected</p>
+          <p>Privacy-First Patient Queues · Live OPD Tracking</p>
         </div>
       </div>
     </footer>

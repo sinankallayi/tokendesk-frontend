@@ -15,8 +15,13 @@ import { TODAY_DATE_ISO } from '@/data/mock-data';
 import {
   fetchPublicBookingDirectory,
   type PublicBookingDirectory,
+  type PublicClinic,
+  type PublicDoctor,
+  type PublicSession,
+  type PublicSessionDate,
 } from '@/lib/bookings/public-directory';
 import { dataService } from '@/lib/services/dataService';
+import { getSupabaseClient } from '@/lib/supabase/client';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import {
@@ -50,6 +55,40 @@ interface HeroPreviewData {
   bookButtonLabel: string;
   secondaryHref: string;
   secondaryLabel: string;
+}
+
+interface LiveDoctorEntry {
+  doctor: PublicDoctor;
+  clinic: PublicClinic;
+  session: PublicSession | undefined;
+  sessionDate: PublicSessionDate | undefined;
+  isServing: boolean;
+  isToday: boolean;
+}
+
+function formatSmartTitleCase(value: string | null | undefined): string {
+  const trimmed = value?.trim() ?? '';
+  if (!trimmed) return '';
+  return trimmed
+    .split(/\s+/)
+    .map((word) => {
+      if (word !== word.toLowerCase()) return word;
+      return word.replace(/[a-z]/i, (ch) => ch.toUpperCase());
+    })
+    .join(' ');
+}
+
+function formatDoctorDisplayName(name: string | null | undefined): string {
+  const trimmed = name?.trim() ?? '';
+  if (!trimmed) return 'Doctor';
+  const withoutPrefix = trimmed.replace(/^dr\.?\s+/i, '').trim();
+  const formatted = formatSmartTitleCase(withoutPrefix);
+  return formatted ? `Dr. ${formatted}` : 'Doctor';
+}
+
+function formatTokenNumber(tokenNumber: number | null | undefined): string {
+  if (!tokenNumber || tokenNumber <= 0) return '—';
+  return `#${String(tokenNumber).padStart(3, '0')}`;
 }
 
 const FALLBACK_PREVIEW_DOCTORS = [
@@ -105,10 +144,21 @@ export function LiveQueueHeroWidget() {
   const isMockMode = dataService.isMockMode();
   const [directory, setDirectory] = useState<PublicBookingDirectory | null>(null);
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>('');
+  const [todayIso, setTodayIso] = useState<string>('');
 
   useEffect(() => {
     if (isMockMode) return;
     let active = true;
+
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      setTodayIso(`${yyyy}-${mm}-${dd}`);
+    }, 0);
+
     fetchPublicBookingDirectory()
       .then((result) => {
         if (active) setDirectory(result);
@@ -116,42 +166,170 @@ export function LiveQueueHeroWidget() {
       .catch(() => {
         if (active) setDirectory(null);
       });
+
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
   }, [isMockMode]);
 
-  const liveClinic = directory?.clinics[0];
-  const liveDoctors = useMemo(
-    () =>
-      liveClinic
-        ? (directory?.doctors ?? []).filter((d) => d.clinic_id === liveClinic.id)
-        : [],
-    [directory, liveClinic]
-  );
+  useEffect(() => {
+    if (isMockMode) return;
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+
+    const channel = supabase
+      .channel('home-hero-live-queue')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'queue_states',
+        },
+        (payload) => {
+          const nextRow = (payload.new ?? null) as {
+            session_date_id?: string;
+            current_token?: number | null;
+            next_token?: number;
+            updated_at?: string | null;
+          } | null;
+
+          if (!nextRow?.session_date_id) return;
+          setDirectory((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  dates: prev.dates.map((d) =>
+                    d.id === nextRow.session_date_id
+                      ? {
+                          ...d,
+                          current_token:
+                            typeof nextRow.current_token === 'number'
+                              ? nextRow.current_token
+                              : d.current_token,
+                          next_token:
+                            typeof nextRow.next_token === 'number'
+                              ? nextRow.next_token
+                              : d.next_token,
+                          queue_updated_at:
+                            nextRow.updated_at ?? d.queue_updated_at,
+                        }
+                      : d
+                  ),
+                }
+              : prev
+          );
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [isMockMode]);
+
+  const liveDoctorEntries = useMemo<LiveDoctorEntry[]>(() => {
+    if (!directory || directory.clinics.length === 0) return [];
+
+    const clinicById = new Map(directory.clinics.map((c) => [c.id, c]));
+    const sessionsByDoctor = new Map<string, PublicSession[]>();
+    for (const s of directory.sessions) {
+      const list = sessionsByDoctor.get(s.doctor_id) ?? [];
+      list.push(s);
+      sessionsByDoctor.set(s.doctor_id, list);
+    }
+    const datesBySession = new Map<string, PublicSessionDate[]>();
+    for (const d of directory.dates) {
+      const list = datesBySession.get(d.session_id) ?? [];
+      list.push(d);
+      datesBySession.set(d.session_id, list);
+    }
+
+    const entries: LiveDoctorEntry[] = [];
+
+    for (const doc of directory.doctors) {
+      const clinic = clinicById.get(doc.clinic_id);
+      if (!clinic) continue;
+
+      const docSessions = sessionsByDoctor.get(doc.id) ?? [];
+      const candidates: Array<{
+        session: PublicSession;
+        sessionDate: PublicSessionDate;
+        isServing: boolean;
+        isToday: boolean;
+      }> = [];
+
+      for (const s of docSessions) {
+        const sDates = datesBySession.get(s.id) ?? [];
+        for (const sd of sDates) {
+          if (todayIso && sd.date < todayIso) continue;
+          candidates.push({
+            session: s,
+            sessionDate: sd,
+            isServing: (sd.current_token ?? 0) > 0,
+            isToday: Boolean(todayIso && sd.date === todayIso),
+          });
+        }
+      }
+
+      candidates.sort((a, b) => {
+        if (a.isToday !== b.isToday) return a.isToday ? -1 : 1;
+        if (a.isServing !== b.isServing) return a.isServing ? -1 : 1;
+        const dateCmp = a.sessionDate.date.localeCompare(b.sessionDate.date);
+        if (dateCmp !== 0) return dateCmp;
+        return a.session.start_time.localeCompare(b.session.start_time);
+      });
+
+      const best = candidates[0];
+      entries.push({
+        doctor: doc,
+        clinic,
+        session: best?.session ?? docSessions[0],
+        sessionDate: best?.sessionDate,
+        isServing: best?.isServing ?? false,
+        isToday: best?.isToday ?? false,
+      });
+    }
+
+    return entries.sort((a, b) => {
+      if (a.isServing !== b.isServing) return a.isServing ? -1 : 1;
+      if (a.isToday !== b.isToday) return a.isToday ? -1 : 1;
+      if (Boolean(a.sessionDate) !== Boolean(b.sessionDate)) {
+        return a.sessionDate ? -1 : 1;
+      }
+      const clinicCmp = a.clinic.name.localeCompare(b.clinic.name);
+      if (clinicCmp !== 0) return clinicCmp;
+      return a.doctor.full_name.localeCompare(b.doctor.full_name);
+    });
+  }, [directory, todayIso]);
 
   const preview: HeroPreviewData = useMemo(() => {
-    // 1. Live mode with approved clinic directory in Supabase
-    if (!isMockMode && liveClinic && liveDoctors.length > 0) {
-      const activeDoc =
-        liveDoctors.find((d) => d.id === selectedDoctorId) ?? liveDoctors[0];
-      const docSession = (directory?.sessions ?? []).find(
-        (s) => s.doctor_id === activeDoc.id
-      );
-      const docDate = docSession
-        ? (directory?.dates ?? []).find((d) => d.session_id === docSession.id)
-        : undefined;
+    // 1. Live mode with approved clinic directory in Supabase (across ALL approved clinics)
+    if (!isMockMode && liveDoctorEntries.length > 0) {
+      const activeEntry =
+        liveDoctorEntries.find((e) => e.doctor.id === selectedDoctorId) ??
+        liveDoctorEntries[0];
+      const activeDoc = activeEntry.doctor;
+      const activeClinic = activeEntry.clinic;
+      const docSession = activeEntry.session;
+      const docDate = activeEntry.sessionDate;
+
+      const currentTokenNum = docDate?.current_token ?? 0;
       const nextTokenNum = docDate?.next_token ?? 1;
-      const currentNum = Math.max(1, nextTokenNum - 1);
+      const issuedCount = Math.max(0, nextTokenNum - 1);
       const remaining = docDate
-        ? Math.max(0, docDate.token_limit - nextTokenNum + 1)
+        ? Math.max(0, docDate.token_limit - issuedCount)
         : 0;
+      const waitingCount = Math.max(0, issuedCount - currentTokenNum);
+      const doctorDisplay = formatDoctorDisplayName(activeDoc.full_name);
+
       const upcomingCount = Math.min(3, remaining);
       const upcomingRows: PreviewQueueRow[] = Array.from(
         { length: upcomingCount },
         (_, i) => ({
           id: `live-slot-${i}`,
-          tokenLabel: `#${nextTokenNum + i}`,
+          tokenLabel: formatTokenNumber(nextTokenNum + i),
           patientLabel: i === 0 ? 'Next available slot' : 'Open OPD slot',
           estTime: docSession
             ? formatTime12h(docSession.start_time)
@@ -159,29 +337,43 @@ export function LiveQueueHeroWidget() {
         })
       );
 
+      const locationParts = [activeClinic.city, activeClinic.state]
+        .filter(Boolean)
+        .map((part) => formatSmartTitleCase(part));
+
       return {
         feedStatus: 'Updated live',
-        clinicName: liveClinic.name,
-        locationLabel:
-          [liveClinic.city, liveClinic.state].filter(Boolean).join(', ') ||
-          'Verified Clinic',
-        fullBoardHref: '/status',
-        doctors: liveDoctors.slice(0, 3).map((d) => ({
-          id: d.id,
-          label: `${d.full_name} · ${d.specialization ?? 'General'}`,
+        clinicName: formatSmartTitleCase(activeClinic.name) || activeClinic.name,
+        locationLabel: locationParts.join(', ') || 'Verified Clinic',
+        fullBoardHref: docDate
+          ? `/status?sessionDate=${encodeURIComponent(docDate.id)}`
+          : '/status',
+        doctors: liveDoctorEntries.slice(0, 6).map((entry) => ({
+          id: entry.doctor.id,
+          label: `${formatDoctorDisplayName(entry.doctor.full_name)} · ${
+            entry.doctor.specialization
+              ? formatSmartTitleCase(entry.doctor.specialization)
+              : formatSmartTitleCase(entry.clinic.name)
+          }`,
         })),
         activeDoctorId: activeDoc.id,
-        nowServingLabel: `#${currentNum}`,
-        nowServingSub: activeDoc.full_name,
-        nextTokenLabel: `#${nextTokenNum}`,
-        waitingCount: Math.max(0, nextTokenNum - 1),
-        estWaitMins: Math.max(0, (nextTokenNum - 1) * 10),
+        nowServingLabel:
+          currentTokenNum > 0 ? formatTokenNumber(currentTokenNum) : '—',
+        nowServingSub:
+          currentTokenNum > 0 ? doctorDisplay : 'Waiting for first call',
+        nextTokenLabel:
+          remaining > 0 ? formatTokenNumber(nextTokenNum) : 'Full',
+        waitingCount,
+        estWaitMins: waitingCount * 10,
         sessionTimeLabel: docSession
           ? formatTime12h(docSession.start_time)
           : 'OPD Active',
         upcomingRows,
-        bookHref: `/book?clinic=${liveClinic.id}`,
-        bookButtonLabel: `Book Token #${nextTokenNum}`,
+        bookHref: `/book?clinic=${encodeURIComponent(activeClinic.id)}`,
+        bookButtonLabel:
+          remaining > 0
+            ? `Book Token ${formatTokenNumber(nextTokenNum)}`
+            : 'View Schedule',
         secondaryHref: '/status',
         secondaryLabel: 'Track Queue',
       };
@@ -283,9 +475,7 @@ export function LiveQueueHeroWidget() {
     };
   }, [
     isMockMode,
-    liveClinic,
-    liveDoctors,
-    directory,
+    liveDoctorEntries,
     selectedDoctorId,
     clinics,
     doctors,
@@ -294,11 +484,11 @@ export function LiveQueueHeroWidget() {
   ]);
 
   return (
-    <div className="relative rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xl shadow-slate-900/6">
+    <div className="relative rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-xl shadow-slate-900/[0.08] ring-1 ring-slate-900/[0.03]">
       {/* Header */}
       <div className="flex items-start justify-between gap-3 pb-4 border-b border-slate-100">
-        <div>
-          <div className="flex items-center gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
             <Badge variant="emerald" dot pulse>
               Live OPD Feed
             </Badge>
@@ -306,12 +496,12 @@ export function LiveQueueHeroWidget() {
               {preview.feedStatus}
             </span>
           </div>
-          <h3 className="mt-2 text-base font-bold text-slate-900">
+          <h3 className="mt-2 text-base font-bold text-slate-900 truncate">
             {preview.clinicName}
           </h3>
-          <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-            <MapPin className="h-3.5 w-3.5 text-teal-600" />
-            {preview.locationLabel}
+          <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5 min-w-0">
+            <MapPin className="h-3.5 w-3.5 text-teal-600 shrink-0" />
+            <span className="truncate">{preview.locationLabel}</span>
           </p>
         </div>
         <Link
@@ -394,17 +584,17 @@ export function LiveQueueHeroWidget() {
         {preview.upcomingRows.map((row, index) => (
           <div
             key={row.id}
-            className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-2 text-xs"
+            className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-[#F4F7FA] px-3 py-2 text-xs"
           >
-            <div className="flex items-center gap-2.5">
-              <span className="font-mono-token font-bold text-slate-900 bg-white border border-slate-200 rounded-lg px-2 py-0.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="font-mono-token font-bold text-slate-900 bg-white border border-slate-200 rounded-lg px-2 py-0.5 shrink-0">
                 {row.tokenLabel}
               </span>
-              <span className="font-medium text-slate-700">
+              <span className="font-medium text-slate-700 truncate">
                 {row.patientLabel}
               </span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <span className="text-slate-500">Est. {row.estTime}</span>
               {index === 0 && <Badge variant="teal">Next Up</Badge>}
             </div>
@@ -417,7 +607,7 @@ export function LiveQueueHeroWidget() {
         )}
       </div>
 
-      <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
+      <div className="mt-4 pt-4 border-t border-slate-100 flex flex-col min-[380px]:flex-row items-stretch min-[380px]:items-center justify-between gap-2.5">
         <Link href={preview.bookHref} className="flex-1">
           <Button
             className="w-full"
@@ -427,8 +617,8 @@ export function LiveQueueHeroWidget() {
             {preview.bookButtonLabel}
           </Button>
         </Link>
-        <Link href={preview.secondaryHref}>
-          <Button variant="outline" size="md">
+        <Link href={preview.secondaryHref} className="min-[380px]:shrink-0">
+          <Button variant="outline" size="md" className="w-full min-[380px]:w-auto">
             {preview.secondaryLabel}
           </Button>
         </Link>

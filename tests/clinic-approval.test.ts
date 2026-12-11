@@ -418,3 +418,86 @@ test('fast login/logout optimizations keep proxy, signout route, and admin shell
   );
   assert.doesNotMatch(dashboardShellSource, /fetch\('\/auth\/signout'/);
 });
+
+test('clinic dashboard and super-admin logouts prevent initialUser resurrection, discard stale 401s, and clear sb storage cleanly', () => {
+  const dashboardShellSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'layout', 'DashboardShell.tsx'),
+    'utf8'
+  );
+  assert.match(dashboardShellSource, /loggingOutRef/);
+  assert.match(dashboardShellSource, /hydratedInitialUserRef/);
+  assert.match(dashboardShellSource, /router\.replace\('\/'\)/);
+  assert.match(dashboardShellSource, /window\.location\.replace\('\/'\)/);
+  const logoutUserIndex = dashboardShellSource.indexOf('logoutUser();');
+  const signOutIndex = dashboardShellSource.indexOf('await dataService.signOut();');
+  assert.ok(
+    logoutUserIndex !== -1 && signOutIndex !== -1 && logoutUserIndex < signOutIndex,
+    'DashboardShell must call logoutUser() before awaiting dataService.signOut() so client state clears immediately'
+  );
+
+  const superAdminShellSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'super-admin', 'SuperAdminShell.tsx'),
+    'utf8'
+  );
+  assert.match(superAdminShellSource, /loggingOutRef/);
+  assert.match(superAdminShellSource, /hydratedInitialUserRef/);
+
+  const appStateSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'context', 'AppStateContext.tsx'),
+    'utf8'
+  );
+  assert.match(appStateSource, /teamClinicIdRef\.current\s*!==\s*clinicId/);
+  assert.match(appStateSource, /isSigningOutNow\(\)/);
+
+  const supabaseClientSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'lib', 'supabase', 'client.ts'),
+    'utf8'
+  );
+  assert.match(supabaseClientSource, /localStorage/);
+  assert.match(supabaseClientSource, /sessionStorage/);
+  assert.match(supabaseClientSource, /expires=Thu, 01 Jan 1970 00:00:00 GMT/);
+});
+
+test('post-OTP portal transition bypasses login flicker, suppresses duplicate profile fetch, and uses local getClaims() in portal gates', () => {
+  const authScreenSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'auth', 'OtpAuthScreen.tsx'),
+    'utf8'
+  );
+  assert.match(authScreenSource, /isPortalTarget/);
+  assert.match(authScreenSource, /redirectingTarget/);
+  assert.match(authScreenSource, /window\.location\.replace\(target\)/);
+  assert.doesNotMatch(authScreenSource, /2500/);
+
+  const navbarSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'layout', 'PublicNavbar.tsx'),
+    'utf8'
+  );
+  assert.match(navbarSource, /isAuthRoute/);
+
+  const dashboardLayoutSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'app', 'clinicdashboard', 'layout.tsx'),
+    'utf8'
+  );
+  assert.match(dashboardLayoutSource, /supabase\.auth\.getClaims\(\)/);
+  assert.doesNotMatch(dashboardLayoutSource, /supabase\.auth\.getUser\(\)/);
+
+  const superAdminLayoutSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'app', 'super-admin', 'layout.tsx'),
+    'utf8'
+  );
+  assert.match(superAdminLayoutSource, /supabase\.auth\.getClaims\(\)/);
+  assert.doesNotMatch(superAdminLayoutSource, /supabase\.auth\.getUser\(\)/);
+
+  const dataServiceSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'lib', 'services', 'dataService.ts'),
+    'utf8'
+  );
+  assert.match(dataServiceSource, /setOtpVerifyInFlight\(true\)/);
+  assert.match(dataServiceSource, /setOtpVerifyInFlight\(false\)/);
+
+  const appStateSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'context', 'AppStateContext.tsx'),
+    'utf8'
+  );
+  assert.match(appStateSource, /isOtpVerifyInFlight\(\)/);
+});

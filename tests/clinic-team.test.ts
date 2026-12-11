@@ -221,3 +221,31 @@ test('frontend src contains no non-existent tokens table references', () => {
     );
   }
 });
+
+test('AppStateContext loads multi-date clinic bookings and /clinicdashboard/queue displays all doctors cleanly', () => {
+  const appStateSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/context/AppStateContext.tsx'),
+    'utf8'
+  );
+  assert.doesNotMatch(
+    appStateSource,
+    /fetchClinicBookings\([^,]+,\s*\{\s*date:\s*today/
+  );
+  assert.match(appStateSource, /fetchClinicBookings\(clinicId\)/);
+  assert.match(appStateSource, /fetchClinicBookings\(activeClinicId\)/);
+
+  const queuePageSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/app/clinicdashboard/queue/page.tsx'),
+    'utf8'
+  );
+  assert.match(queuePageSource, /export const instant = false;/);
+
+  const queueClientSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/app/clinicdashboard/queue/queue-client.tsx'),
+    'utf8'
+  );
+  assert.match(queueClientSource, /All Doctors Queue/);
+  assert.match(queueClientSource, /Today & Upcoming/);
+  assert.match(queueClientSource, /updateBookingStatus/);
+  assert.match(queueClientSource, /callNextToken/);
+});

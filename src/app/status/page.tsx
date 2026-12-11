@@ -53,7 +53,7 @@ async function StatusNavbar() {
 
 export default function PatientStatusPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
+    <div className="min-h-screen flex flex-col bg-[#EEF2F6]">
       <Suspense
         fallback={
           <div className="h-16 shrink-0 border-b border-slate-200/80 bg-white px-4 sm:px-6 lg:px-8">

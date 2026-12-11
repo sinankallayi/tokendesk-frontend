@@ -57,6 +57,7 @@ export async function POST(request: NextRequest) {
     if (cookie.name.startsWith('sb-')) {
       response.cookies.set(cookie.name, '', {
         maxAge: 0,
+        expires: new Date(0),
         path: '/',
         sameSite: 'lax',
       });

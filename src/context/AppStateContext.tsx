@@ -55,7 +55,14 @@ import {
   type SessionUiMeta,
 } from '@/lib/clinics/portal-ui-meta';
 import { dataService } from '@/lib/services/dataService';
-import { clearBrowserAuthCache, getSupabaseClient } from '@/lib/supabase/client';
+import {
+  clearBrowserAuthCache,
+  clearSigningOutFlag,
+  getSupabaseClient,
+  isOtpVerifyInFlight,
+  isSigningOutNow,
+  markSigningOut,
+} from '@/lib/supabase/client';
 import { slugify } from '@/lib/utils';
 import type {
   BookingStatus,
@@ -132,7 +139,7 @@ interface AppStateContextValue {
   loginUser: (profile: Profile) => void;
   logoutUser: () => void;
   refreshCurrentProfile: () => Promise<Profile | null>;
-  refreshTeamData: () => Promise<void>;
+  refreshTeamData: (options?: { silent?: boolean }) => Promise<void>;
   registerClinic: (
     clinicData: RegisterClinicInput,
     adminData: RegisterAdminInput
@@ -199,42 +206,64 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [teamLoading, setTeamLoading] = useState(false);
   const [teamError, setTeamError] = useState<string | null>(null);
 
-  const refreshTeamData = useCallback(async () => {
-    if (isMockMode) return;
-    const clinicId = teamClinicIdRef.current || activeClinicId;
-    if (!clinicId || !isUuidLike(clinicId)) return;
+  const refreshTeamData = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (isMockMode) return;
+      if (!currentUserRef.current || isSigningOutNow()) return;
+      const clinicId = teamClinicIdRef.current || activeClinicId;
+      if (!clinicId || !isUuidLike(clinicId)) return;
 
-    setTeamLoading(true);
-    setTeamError(null);
-    try {
-      const today = todayLocalIso();
-      const [docs, sess, dates, todaysBookings] = await Promise.all([
-        fetchClinicDoctors(clinicId),
-        fetchClinicSessions(clinicId),
-        fetchClinicSessionDates(clinicId, {
-          from: addDaysIso(today, -30),
-          to: addDaysIso(today, 180),
-        }),
-        fetchClinicBookings(clinicId, { date: today }),
-      ]);
-      if (teamClinicIdRef.current && teamClinicIdRef.current !== clinicId) return;
-      setDoctors(docs);
-      setSessions(sess);
-      setSessionDates(sortSessionDates(dates));
-      setBookings(todaysBookings);
-    } catch (err) {
-      if (teamClinicIdRef.current && teamClinicIdRef.current !== clinicId) return;
-      setTeamError(
-        err instanceof Error ? err.message : 'Failed to load clinic team data.'
-      );
-      setDoctors([]);
-      setSessions([]);
-      setSessionDates([]);
-      setBookings([]);
-    } finally {
-      setTeamLoading(false);
-    }
-  }, [isMockMode, activeClinicId]);
+      if (!options?.silent) {
+        setTeamLoading(true);
+      }
+      setTeamError(null);
+      try {
+        const today = todayLocalIso();
+        const [docs, sess, dates, allBookings] = await Promise.all([
+          fetchClinicDoctors(clinicId),
+          fetchClinicSessions(clinicId),
+          fetchClinicSessionDates(clinicId, {
+            from: addDaysIso(today, -30),
+            to: addDaysIso(today, 180),
+          }),
+          fetchClinicBookings(clinicId),
+        ]);
+        if (
+          teamClinicIdRef.current !== clinicId ||
+          !currentUserRef.current ||
+          isSigningOutNow()
+        ) {
+          return;
+        }
+        setDoctors(docs);
+        setSessions(sess);
+        setSessionDates(sortSessionDates(dates));
+        setBookings(allBookings);
+      } catch (err) {
+        if (
+          teamClinicIdRef.current !== clinicId ||
+          !currentUserRef.current ||
+          isSigningOutNow()
+        ) {
+          return;
+        }
+        setTeamError(
+          err instanceof Error ? err.message : 'Failed to load clinic team data.'
+        );
+        if (!options?.silent) {
+          setDoctors([]);
+          setSessions([]);
+          setSessionDates([]);
+          setBookings([]);
+        }
+      } finally {
+        if (!options?.silent) {
+          setTeamLoading(false);
+        }
+      }
+    },
+    [isMockMode, activeClinicId]
+  );
 
   const clearTeamData = useCallback(() => {
     teamClinicIdRef.current = '';
@@ -274,7 +303,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           }
         } else {
           const realProfile = await dataService.fetchCurrentProfile();
-          if (active) {
+          if (active && !isSigningOutNow()) {
             currentUserRef.current = realProfile;
             setCurrentUser(realProfile);
           }
@@ -298,6 +327,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
             return;
           }
           if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+            if (!session?.access_token) return;
+            if (event === 'SIGNED_IN' && isOtpVerifyInFlight()) {
+              return;
+            }
+            if (isSigningOutNow() && event !== 'SIGNED_IN') {
+              return;
+            }
             if (
               session?.user?.id &&
               currentUserRef.current?.id === session.user.id
@@ -305,15 +341,16 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
               return;
             }
             const profile = await dataService.fetchCurrentProfile();
-            if (active) {
+            if (active && !isSigningOutNow()) {
               currentUserRef.current = profile;
               setCurrentUser(profile);
             }
             return;
           }
           if (event === 'USER_UPDATED') {
+            if (isSigningOutNow()) return;
             const profile = await dataService.fetchCurrentProfile();
-            if (active) {
+            if (active && !isSigningOutNow()) {
               currentUserRef.current = profile;
               setCurrentUser(profile);
             }
@@ -362,13 +399,87 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const currentUserId = currentUser?.id;
   useEffect(() => {
     if (isMockMode) return;
-    if (!currentUserId) {
+    if (!currentUserId || isSigningOutNow()) {
       teamClinicIdRef.current = '';
       return;
     }
     if (!activeClinicId || !isUuidLike(activeClinicId)) return;
     teamClinicIdRef.current = activeClinicId;
-    void refreshTeamData();
+    const timer = window.setTimeout(() => {
+      if (!isSigningOutNow()) {
+        void refreshTeamData();
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [isMockMode, activeClinicId, currentUserId, refreshTeamData]);
+
+  // Live mode: keep clinic bookings & queues fresh when online guests book tokens
+  // or receptionists switch back to the dashboard tab.
+  useEffect(() => {
+    if (isMockMode || !currentUserId || isSigningOutNow()) return;
+    if (!activeClinicId || !isUuidLike(activeClinicId)) return;
+
+    let active = true;
+    let debounceTimer: number | null = null;
+    let lastFocusSyncAt = 0;
+
+    const scheduleSilentSync = () => {
+      if (!active || isSigningOutNow()) return;
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+      }
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null;
+        if (active && !isSigningOutNow()) {
+          void refreshTeamData({ silent: true });
+        }
+      }, 400);
+    };
+
+    const handleWindowFocus = () => {
+      const now = Date.now();
+      if (now - lastFocusSyncAt < 3000) return;
+      lastFocusSyncAt = now;
+      scheduleSilentSync();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        handleWindowFocus();
+      }
+    };
+
+    window.addEventListener('focus', handleWindowFocus);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    const supabase = getSupabaseClient();
+    const channel = supabase
+      ? supabase
+          .channel(`clinic-bookings-live:${activeClinicId}`)
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'bookings' },
+            scheduleSilentSync
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'queue_states' },
+            scheduleSilentSync
+          )
+          .subscribe()
+      : null;
+
+    return () => {
+      active = false;
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+      }
+      window.removeEventListener('focus', handleWindowFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (supabase && channel) {
+        void supabase.removeChannel(channel);
+      }
+    };
   }, [isMockMode, activeClinicId, currentUserId, refreshTeamData]);
 
   const activeClinic = useMemo<Clinic>(() => {
@@ -401,6 +512,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loginUser = useCallback((profile: Profile) => {
+    clearSigningOutFlag();
     currentUserRef.current = profile;
     setCurrentUser(profile);
     if (profile.clinic_id) {
@@ -409,6 +521,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logoutUser = useCallback(() => {
+    markSigningOut();
+    clearBrowserAuthCache();
     currentUserRef.current = null;
     setCurrentUser(null);
     clearTeamData();
@@ -418,7 +532,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     if (isMockMode) {
       return currentUser;
     }
+    if (isSigningOutNow()) {
+      return null;
+    }
     const realProfile = await dataService.fetchCurrentProfile();
+    if (isSigningOutNow()) {
+      return null;
+    }
     currentUserRef.current = realProfile;
     setCurrentUser(realProfile);
     return realProfile;
@@ -954,9 +1074,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     async (sessionDateId: string): Promise<void> => {
       if (!isMockMode) {
         await apiCallNextClinicToken(activeClinicId, sessionDateId);
-        const refreshed = await fetchClinicBookings(activeClinicId, {
-          date: todayLocalIso(),
-        });
+        const refreshed = await fetchClinicBookings(activeClinicId);
         setBookings(refreshed);
         return;
       }
@@ -986,9 +1104,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     async (sessionDateId: string, currentToken: number): Promise<void> => {
       if (!isMockMode) {
         await apiSetClinicCurrentToken(activeClinicId, sessionDateId, currentToken);
-        const refreshed = await fetchClinicBookings(activeClinicId, {
-          date: todayLocalIso(),
-        });
+        const refreshed = await fetchClinicBookings(activeClinicId);
         setBookings(refreshed);
         return;
       }

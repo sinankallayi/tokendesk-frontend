@@ -8,6 +8,7 @@ import {
   ArrowRight,
   CheckCircle2,
   KeyRound,
+  Loader2,
   Phone,
   ShieldCheck,
   Sparkles,
@@ -23,7 +24,15 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useToast } from '@/components/ui/ToastProvider';
-import { isDashboardRole } from '@/types/database';
+
+function isPortalTarget(target: string): boolean {
+  return (
+    target === '/clinicdashboard' ||
+    target.startsWith('/clinicdashboard/') ||
+    target === '/super-admin' ||
+    target.startsWith('/super-admin/')
+  );
+}
 
 export function OtpAuthScreen() {
   const router = useRouter();
@@ -47,6 +56,7 @@ export function OtpAuthScreen() {
   const [error, setError] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
+  const [redirectingTarget, setRedirectingTarget] = useState<string | null>(null);
   const [resendSeconds, setResendSeconds] = useState(0);
   const redirectStartedRef = useRef(false);
   const navigationFallbackTimerRef = useRef<number | null>(null);
@@ -55,6 +65,11 @@ export function OtpAuthScreen() {
     (target: string) => {
       if (redirectStartedRef.current) return;
       redirectStartedRef.current = true;
+      setRedirectingTarget(target);
+      if (isPortalTarget(target) && typeof window !== 'undefined') {
+        window.location.replace(target);
+        return;
+      }
       router.replace(target);
       if (typeof window !== 'undefined') {
         if (navigationFallbackTimerRef.current !== null) {
@@ -65,7 +80,7 @@ export function OtpAuthScreen() {
           if (pathNow === '/login' || pathNow === '/register') {
             window.location.replace(target);
           }
-        }, 2500);
+        }, 600);
       }
     },
     [router]
@@ -83,7 +98,10 @@ export function OtpAuthScreen() {
     if (isMockMode || !isHydrated || !currentUser || isVerifying) return;
     const target = resolvePostOtpRedirect(currentUser.role, nextPath);
     if (target && target !== '/login' && target !== '/register') {
-      navigateWithFailsafe(target);
+      const timer = window.setTimeout(() => {
+        navigateWithFailsafe(target);
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
   }, [isMockMode, isHydrated, currentUser, isVerifying, nextPath, navigateWithFailsafe]);
 
@@ -184,21 +202,19 @@ export function OtpAuthScreen() {
       }
 
       if (res.mode === 'supabase' && res.profile) {
-        loginUser(res.profile);
-        const canAccessDashboard =
-          isDashboardRole(res.profile.role) || Boolean(res.hasClinicApplication);
-
-        showToast({
-          variant: 'success',
-          title: 'OTP Verified',
-          description: canAccessDashboard
-            ? `Signed in as ${res.profile.full_name}.`
-            : 'Signed in with mobile OTP. Welcome to TokenDesk.',
-        });
-
         const target = resolvePostOtpRedirect(res.profile.role, nextPath, {
           hasClinicApplication: res.hasClinicApplication,
         });
+
+        if (!isPortalTarget(target)) {
+          loginUser(res.profile);
+          showToast({
+            variant: 'success',
+            title: 'OTP Verified',
+            description: 'Signed in with mobile OTP. Welcome to TokenDesk.',
+          });
+        }
+
         navigateWithFailsafe(target);
         return;
       }
@@ -231,6 +247,39 @@ export function OtpAuthScreen() {
     setPhoneInput(mockRole === 'clinic_admin' ? '9845011223' : '9845588901');
     setError('');
   };
+
+  const autoRedirectTarget =
+    redirectingTarget ??
+    (!isMockMode && isHydrated && currentUser && !isVerifying
+      ? resolvePostOtpRedirect(currentUser.role, nextPath)
+      : null);
+
+  if (
+    autoRedirectTarget &&
+    autoRedirectTarget !== '/login' &&
+    autoRedirectTarget !== '/register'
+  ) {
+    const destinationLabel =
+      autoRedirectTarget.startsWith('/super-admin')
+        ? 'Opening Super Admin Portal...'
+        : autoRedirectTarget.startsWith('/clinicdashboard')
+        ? 'Opening your Clinic Dashboard...'
+        : 'Opening TokenDesk...';
+
+    return (
+      <main className="flex-1 flex items-center justify-center px-4 py-12">
+        <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-lg shadow-slate-900/5 space-y-3">
+          <Loader2 className="h-8 w-8 text-teal-600 mx-auto animate-spin" />
+          <h1 className="text-lg font-extrabold text-slate-900">
+            {destinationLabel}
+          </h1>
+          <p className="text-xs text-slate-500">
+            Redirecting securely to your workspace.
+          </p>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="flex-1 flex items-start sm:items-center justify-center px-3 sm:px-6 lg:px-8 py-5 sm:py-14">

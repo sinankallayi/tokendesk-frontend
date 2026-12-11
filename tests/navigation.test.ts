@@ -70,6 +70,7 @@ test('getDashboardSidebarItems scopes Doctor Management away from doctor role an
     })),
     [
       { label: 'Queue & Overview', href: '/clinicdashboard' },
+      { label: 'Queue', href: '/clinicdashboard/queue' },
       { label: 'Session Config', href: '/clinicdashboard/sessions' },
     ]
   );
@@ -80,6 +81,7 @@ test('getDashboardSidebarItems scopes Doctor Management away from doctor role an
     })),
     [
       { label: 'Queue & Overview', href: '/clinicdashboard' },
+      { label: 'Queue', href: '/clinicdashboard/queue' },
       { label: 'Doctor Management', href: '/clinicdashboard/doctors' },
       { label: 'Session Config', href: '/clinicdashboard/sessions' },
     ]
@@ -91,6 +93,7 @@ test('getDashboardSidebarItems scopes Doctor Management away from doctor role an
     })),
     [
       { label: 'Queue & Overview', href: '/clinicdashboard' },
+      { label: 'Queue', href: '/clinicdashboard/queue' },
       { label: 'Doctor Management', href: '/clinicdashboard/doctors' },
       { label: 'Session Config', href: '/clinicdashboard/sessions' },
     ]

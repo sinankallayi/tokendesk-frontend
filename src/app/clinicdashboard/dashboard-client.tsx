@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Activity,
@@ -9,10 +9,12 @@ import {
   CalendarClock,
   CheckCircle2,
   Clock,
+  ListOrdered,
   PauseCircle,
   PlayCircle,
   Plus,
   Radio,
+  RefreshCw,
   Search,
   SkipForward,
   Stethoscope,
@@ -79,10 +81,51 @@ export default function ClinicAdminDashboardPage() {
   const [walkInOpen, setWalkInOpen] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
+  const todayIso = todayLocalIso();
+
   const clinicDoctors = useMemo(
     () =>
       doctors.filter((d) => d.clinic_id === activeClinicId && d.is_active),
     [doctors, activeClinicId]
+  );
+
+  const clinicDoctorIdSet = useMemo(
+    () => new Set(clinicDoctors.map((d) => d.id)),
+    [clinicDoctors]
+  );
+
+  const sessionById = useMemo(
+    () => new Map(sessions.map((s) => [s.id, s])),
+    [sessions]
+  );
+
+  const sessionDateById = useMemo(
+    () => new Map(sessionDates.map((d) => [d.id, d])),
+    [sessionDates]
+  );
+
+  const resolveBookingDate = useCallback(
+    (b: ClinicBooking): string | null =>
+      b.session_date ??
+      sessionDateById.get(b.session_date_id)?.session_date ??
+      null,
+    [sessionDateById]
+  );
+
+  const resolveBookingDoctorId = useCallback(
+    (b: ClinicBooking): string | null => {
+      if (b.doctor_id) return b.doctor_id;
+      if (b.session_id) {
+        const sess = sessionById.get(b.session_id);
+        if (sess) return sess.doctor_id;
+      }
+      const sd = sessionDateById.get(b.session_date_id);
+      if (sd) {
+        return sessionById.get(sd.session_id)?.doctor_id ?? null;
+      }
+      return null;
+    },
+    [sessionById, sessionDateById]
   );
 
   const activeDoctor =
@@ -101,19 +144,46 @@ export default function ClinicAdminDashboardPage() {
     [activeDoctorSessions]
   );
 
+  const bookingCountBySessionDateId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const b of bookings) {
+      if (b.booking_status === 'cancelled') continue;
+      map.set(b.session_date_id, (map.get(b.session_date_id) ?? 0) + 1);
+    }
+    return map;
+  }, [bookings]);
+
   const doctorSessionDates = useMemo(() => {
-    const today = todayLocalIso();
-    return sessionDates
+    const enabled = sessionDates
       .filter((d) => doctorSessionIds.includes(d.session_id) && d.is_enabled)
-      .sort((a, b) => a.session_date.localeCompare(b.session_date))
-      .map((d) => ({ ...d, isToday: d.session_date === today }));
-  }, [sessionDates, doctorSessionIds]);
+      .sort((a, b) => a.session_date.localeCompare(b.session_date));
+    const dateCounts = new Map<string, number>();
+    for (const d of enabled) {
+      dateCounts.set(d.session_date, (dateCounts.get(d.session_date) ?? 0) + 1);
+    }
+    return enabled.map((d) => ({
+      ...d,
+      isToday: d.session_date === todayIso,
+      hasMultipleSessions: (dateCounts.get(d.session_date) ?? 0) > 1,
+      sessionName: sessionById.get(d.session_id)?.session_name ?? '',
+      bookingCount: bookingCountBySessionDateId.get(d.id) ?? 0,
+    }));
+  }, [
+    sessionDates,
+    doctorSessionIds,
+    todayIso,
+    sessionById,
+    bookingCountBySessionDateId,
+  ]);
 
   const effectiveSessionDate =
     doctorSessionDates.find((d) => d.id === selectedSessionDateId) ??
     doctorSessionDates.find((d) => d.isToday) ??
-    doctorSessionDates.find((d) => d.session_date >= todayLocalIso()) ??
+    doctorSessionDates.find((d) => d.session_date >= todayIso) ??
     doctorSessionDates[doctorSessionDates.length - 1];
+
+  const selectedDateIso = effectiveSessionDate?.session_date ?? todayIso;
+  const isSelectedDateToday = selectedDateIso === todayIso;
 
   const activeSession =
     (effectiveSessionDate
@@ -162,24 +232,47 @@ export default function ClinicAdminDashboardPage() {
     [sessions, clinicDoctors]
   );
 
-  const clinicBookingsToday = useMemo(
+  const clinicBookingsForSelectedDate = useMemo(
     () =>
-      bookings.filter(
-        (b) =>
-          b.session_date === todayLocalIso() ||
-          doctorSessionIds.length === 0 ||
-          clinicDoctors.some((d) => d.id === b.doctor_id)
-      ),
-    [bookings, clinicDoctors, doctorSessionIds.length]
+      bookings.filter((b) => {
+        const bDoctorId = resolveBookingDoctorId(b);
+        if (bDoctorId && !clinicDoctorIdSet.has(bDoctorId)) return false;
+        return resolveBookingDate(b) === selectedDateIso;
+      }),
+    [
+      bookings,
+      clinicDoctorIdSet,
+      resolveBookingDoctorId,
+      resolveBookingDate,
+      selectedDateIso,
+    ]
   );
 
-  const totalIssuedToday = clinicBookingsToday.filter(
+  const totalUpcomingIssued = useMemo(
+    () =>
+      bookings.filter((b) => {
+        if (b.booking_status === 'cancelled') return false;
+        const bDoctorId = resolveBookingDoctorId(b);
+        if (bDoctorId && !clinicDoctorIdSet.has(bDoctorId)) return false;
+        const bDate = resolveBookingDate(b);
+        return Boolean(bDate && bDate >= todayIso);
+      }).length,
+    [
+      bookings,
+      clinicDoctorIdSet,
+      resolveBookingDoctorId,
+      resolveBookingDate,
+      todayIso,
+    ]
+  );
+
+  const totalIssuedForDate = clinicBookingsForSelectedDate.filter(
     (b) => b.booking_status !== 'cancelled'
   ).length;
-  const waitingInQueue = clinicBookingsToday.filter((b) =>
+  const waitingInQueue = clinicBookingsForSelectedDate.filter((b) =>
     ['waiting', 'booked'].includes(b.booking_status)
   ).length;
-  const completedToday = clinicBookingsToday.filter(
+  const completedForDate = clinicBookingsForSelectedDate.filter(
     (b) => b.booking_status === 'completed'
   ).length;
   const liveSessionsCount = clinicSessionsAll.filter((s) => s.is_active).length;
@@ -262,6 +355,24 @@ export default function ClinicAdminDashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            variant="outline"
+            size="sm"
+            isLoading={teamLoading}
+            leftIcon={<RefreshCw className="h-4 w-4" />}
+            onClick={() => void refreshTeamData()}
+          >
+            Refresh
+          </Button>
+          <Link href="/clinicdashboard/queue">
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<ListOrdered className="h-4 w-4" />}
+            >
+              All Queues
+            </Button>
+          </Link>
           <Link href="/clinicdashboard/doctors">
             <Button
               variant="outline"
@@ -305,16 +416,20 @@ export default function ClinicAdminDashboardPage() {
           <CardContent className="p-4 sm:p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Tokens Today
+                {isSelectedDateToday ? 'Tokens Today' : `Tokens · ${selectedDateIso}`}
               </span>
               <span className="rounded-xl bg-teal-50 p-2 text-teal-700">
                 <Ticket className="h-4 w-4" />
               </span>
             </div>
             <p className="font-mono-token text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">
-              {totalIssuedToday}
+              {totalIssuedForDate}
             </p>
-            <p className="text-xs text-slate-500 mt-1">Online + Walk-in combined</p>
+            <p className="text-xs text-slate-500 mt-1">
+              {totalUpcomingIssued > totalIssuedForDate
+                ? `${totalUpcomingIssued} total upcoming bookings`
+                : 'Online + Walk-in combined'}
+            </p>
           </CardContent>
         </Card>
 
@@ -331,7 +446,11 @@ export default function ClinicAdminDashboardPage() {
             <p className="font-mono-token text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">
               {waitingInQueue}
             </p>
-            <p className="text-xs text-slate-500 mt-1">Across all clinic rooms</p>
+            <p className="text-xs text-slate-500 mt-1">
+              {isSelectedDateToday
+                ? 'Across all clinic rooms'
+                : `For ${selectedDateIso}`}
+            </p>
           </CardContent>
         </Card>
 
@@ -346,7 +465,7 @@ export default function ClinicAdminDashboardPage() {
               </span>
             </div>
             <p className="font-mono-token text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">
-              {completedToday}
+              {completedForDate}
             </p>
             <p className="text-xs text-slate-500 mt-1">Consultations finished</p>
           </CardContent>
@@ -404,13 +523,17 @@ export default function ClinicAdminDashboardPage() {
               <div className="flex gap-2 overflow-x-auto pb-1">
                 {clinicDoctors.map((doc, idx) => {
                   const isSelected = doc.id === activeDoctor?.id;
-                  const docWait = bookings.filter(
-                    (b) =>
-                      b.doctor_id === doc.id &&
+                  const docWait = bookings.filter((b) => {
+                    const bDocId = resolveBookingDoctorId(b);
+                    const bDate = resolveBookingDate(b);
+                    return (
+                      bDocId === doc.id &&
+                      (!bDate || bDate >= todayIso) &&
                       ['waiting', 'booked', 'consulting'].includes(
                         b.booking_status
                       )
-                  ).length;
+                    );
+                  }).length;
                   const avatarBg = getDoctorAvatarColor(
                     doc.id,
                     idx,
@@ -453,7 +576,7 @@ export default function ClinicAdminDashboardPage() {
                 })}
               </div>
 
-              {doctorSessionDates.length > 1 && (
+              {doctorSessionDates.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-bold text-slate-500">
                     Session date:
@@ -463,14 +586,30 @@ export default function ClinicAdminDashboardPage() {
                       key={date.id}
                       type="button"
                       onClick={() => setSelectedSessionDateId(date.id)}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer border transition-colors ${
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer border transition-colors ${
                         effectiveSessionDate?.id === date.id
                           ? 'border-teal-600 bg-teal-50 text-teal-800'
                           : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                       }`}
                     >
-                      {date.session_date}
-                      {date.isToday ? ' (today)' : ''}
+                      <span>
+                        {date.session_date}
+                        {date.isToday ? ' (today)' : ''}
+                        {date.hasMultipleSessions && date.sessionName
+                          ? ` · ${date.sessionName}`
+                          : ''}
+                      </span>
+                      {date.bookingCount > 0 && (
+                        <span
+                          className={`font-mono-token rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                            effectiveSessionDate?.id === date.id
+                              ? 'bg-teal-700 text-white'
+                              : 'bg-slate-200 text-slate-700'
+                          }`}
+                        >
+                          {date.bookingCount}
+                        </span>
+                      )}
                     </button>
                   ))}
                 </div>
@@ -1034,30 +1173,37 @@ export default function ClinicAdminDashboardPage() {
 
           {/* Session Utilization */}
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle>Session Utilization</CardTitle>
+            <CardHeader className="flex flex-row items-center justify-between gap-2">
+              <div className="min-w-0">
+                <CardTitle>Session Utilization</CardTitle>
+                {!isSelectedDateToday && (
+                  <p className="text-[11px] font-medium text-slate-500 mt-0.5">
+                    Date: {selectedDateIso}
+                  </p>
+                )}
+              </div>
               <Link
                 href="/clinicdashboard/sessions"
-                className="text-xs font-semibold text-teal-700 hover:text-teal-800"
+                className="text-xs font-semibold text-teal-700 hover:text-teal-800 shrink-0"
               >
                 Configure →
               </Link>
             </CardHeader>
             <CardContent className="space-y-3.5">
               {clinicSessionsAll.slice(0, 5).map((sess) => {
-                const todayDate = sessionDates.find(
+                const targetDate = sessionDates.find(
                   (d) =>
                     d.session_id === sess.id &&
-                    d.session_date === todayLocalIso()
+                    d.session_date === selectedDateIso
                 );
-                const bookedCount = todayDate
+                const bookedCount = targetDate
                   ? bookings.filter(
                       (b) =>
-                        b.session_date_id === todayDate.id &&
+                        b.session_date_id === targetDate.id &&
                         b.booking_status !== 'cancelled'
                     ).length
                   : 0;
-                const limit = todayDate?.token_limit ?? sess.token_limit;
+                const limit = targetDate?.token_limit ?? sess.token_limit;
                 const pct = Math.min(
                   100,
                   Math.round((bookedCount / Math.max(1, limit)) * 100)

@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Clock,
   LayoutDashboard,
+  ListOrdered,
   Lock,
   LogOut,
   Menu,
@@ -52,6 +53,7 @@ const SIDEBAR_STORAGE_KEY = 'tokendesk_sidebar_collapsed_v1';
 
 const NAV_ICONS = {
   clinic_portal: LayoutDashboard,
+  queue: ListOrdered,
   doctors: Stethoscope,
   sessions: CalendarClock,
 } as const;
@@ -109,13 +111,16 @@ export function DashboardShell({
   const autoActivationAttemptedRef = useRef(false);
   const initialLoadTriggeredForUserRef = useRef<string>('');
   const activeClinicIdRef = useRef<string>(activeClinicId);
+  const hydratedInitialUserRef = useRef(false);
+  const hydratedInitialClinicRef = useRef(false);
+  const loggingOutRef = useRef(false);
 
   useEffect(() => {
     activeClinicIdRef.current = activeClinicId;
   }, [activeClinicId]);
 
   const isMockMode = dataService.isMockMode();
-  const activeUser = currentUser ?? initialUser;
+  const activeUser = loggingOut ? initialUser : currentUser ?? initialUser;
   const activeUserId = activeUser?.id ?? '';
   const viewerKind = resolveNavViewerKind(activeUser);
   const sidebarNavItems = getDashboardSidebarItems(viewerKind);
@@ -181,6 +186,7 @@ export function DashboardShell({
 
   const loadBackendClinics = useCallback(
     async (isRefresh = false) => {
+      if (loggingOutRef.current) return;
       if (isMockMode || !activeUserId) {
         setClinicsLoaded(true);
         return;
@@ -196,6 +202,7 @@ export function DashboardShell({
         } catch {
           list = [];
         }
+        if (loggingOutRef.current) return;
 
         const needsActivationCheck =
           !autoActivationAttemptedRef.current &&
@@ -210,6 +217,7 @@ export function DashboardShell({
             apps = [];
           }
         }
+        if (loggingOutRef.current) return;
 
         if (needsActivationCheck) {
           autoActivationAttemptedRef.current = true;
@@ -236,7 +244,7 @@ export function DashboardShell({
               activated = true;
             }
 
-            if (activated) {
+            if (activated && !loggingOutRef.current) {
               list = await fetchManagedClinics();
               await refreshCurrentProfile();
             }
@@ -244,6 +252,8 @@ export function DashboardShell({
             // Keep existing clinics list if auto-activation cannot complete yet
           }
         }
+
+        if (loggingOutRef.current) return;
 
         if (list.length === 0 && apps.length > 0) {
           list = apps;
@@ -256,25 +266,40 @@ export function DashboardShell({
       } catch {
         // Keep empty list when clinics cannot be queried
       } finally {
-        setClinicsLoaded(true);
-        setRefreshingClinics(false);
+        if (!loggingOutRef.current) {
+          setClinicsLoaded(true);
+          setRefreshingClinics(false);
+        }
       }
     },
     [isMockMode, activeUserId, setActiveClinicId, refreshCurrentProfile]
   );
 
   useEffect(() => {
+    if (loggingOutRef.current) return;
     const timer = window.setTimeout(() => {
-      if (!isMockMode && initialUser && !currentUser) {
-        loginUser(initialUser);
+      if (loggingOutRef.current) return;
+      if (!isMockMode && initialUser && !hydratedInitialUserRef.current) {
+        hydratedInitialUserRef.current = true;
+        if (!currentUser) {
+          loginUser(initialUser);
+        }
       }
-      if (!isMockMode && initialClinics.length > 0 && !activeClinicIdRef.current) {
-        setActiveClinicId(initialClinics[0].id);
+      if (
+        !isMockMode &&
+        initialClinics.length > 0 &&
+        !hydratedInitialClinicRef.current
+      ) {
+        hydratedInitialClinicRef.current = true;
+        if (!activeClinicIdRef.current) {
+          setActiveClinicId(initialClinics[0].id);
+        }
       }
       const hasPreloadedActiveClinic = initialClinics.some((item) =>
         isClinicApproved(item)
       );
       if (
+        !loggingOutRef.current &&
         !hasPreloadedActiveClinic &&
         activeUserId &&
         initialLoadTriggeredForUserRef.current !== activeUserId
@@ -303,11 +328,13 @@ export function DashboardShell({
   const isApprovalsRoute = pathname.startsWith('/clinicdashboard/approvals');
   const isApplicantUser = viewerKind === 'patient';
   const isWaitingApprovalCheck =
+    !loggingOut &&
     !isMockMode &&
     !isApprovalsRoute &&
     !clinicsLoaded &&
     (viewerKind === 'clinic_owner' || isApplicantUser);
   const managementLocked =
+    !loggingOut &&
     !isMockMode &&
     !isApprovalsRoute &&
     ((isApplicantUser &&
@@ -360,28 +387,29 @@ export function DashboardShell({
   };
 
   const handleLogout = async () => {
-    if (loggingOut) return;
+    if (loggingOutRef.current || loggingOut) return;
+    loggingOutRef.current = true;
     setLoggingOut(true);
+    setMobileDrawerOpen(false);
+    logoutUser();
     try {
       await dataService.signOut();
-      logoutUser();
-      showToast({
-        variant: 'info',
-        title: 'Signed Out',
-        description: 'Your session has been terminated.',
-      });
-      router.replace('/login');
-      if (typeof window !== 'undefined') {
-        window.setTimeout(() => {
-          if (window.location.pathname !== '/login') {
-            window.location.replace('/login');
-          }
-        }, 1500);
-      }
     } catch {
-      if (typeof window !== 'undefined') {
-        window.location.replace('/login');
-      }
+      // Proceed to Home page even if network sign-out fails
+    }
+    logoutUser();
+    showToast({
+      variant: 'info',
+      title: 'Signed Out',
+      description: 'You have been signed out cleanly.',
+    });
+    router.replace('/');
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        if (window.location.pathname !== '/') {
+          window.location.replace('/');
+        }
+      }, 600);
     }
   };
 
@@ -715,7 +743,14 @@ export function DashboardShell({
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
-          {isWaitingApprovalCheck ? (
+          {loggingOut ? (
+            <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center space-y-3 shadow-sm">
+              <Clock className="h-8 w-8 text-teal-600 mx-auto animate-spin" />
+              <p className="text-sm font-semibold text-slate-700">
+                Signing you out cleanly...
+              </p>
+            </div>
+          ) : isWaitingApprovalCheck ? (
             <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center space-y-3 shadow-sm">
               <Clock className="h-8 w-8 text-teal-600 mx-auto animate-spin" />
               <p className="text-sm font-semibold text-slate-700">

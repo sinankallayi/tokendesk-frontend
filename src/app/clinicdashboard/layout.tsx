@@ -24,12 +24,22 @@ async function DashboardAuthGate({ children }: { children: React.ReactNode }) {
   }
 
   const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
+  let userId: string | null = null;
+  let claimPhone = '';
+  let claimEmail = '';
+  try {
+    const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
+    const claims = claimsData?.claims as Record<string, unknown> | undefined;
+    if (!claimsError && typeof claims?.sub === 'string') {
+      userId = claims.sub;
+      claimPhone = typeof claims.phone === 'string' ? claims.phone : '';
+      claimEmail = typeof claims.email === 'string' ? claims.email : '';
+    }
+  } catch {
+    userId = null;
+  }
 
-  if (authError || !user) {
+  if (!userId) {
     redirect('/login?next=/clinicdashboard');
   }
 
@@ -40,7 +50,7 @@ async function DashboardAuthGate({ children }: { children: React.ReactNode }) {
     supabase
       .from('profiles')
       .select('id, full_name, mobile_number, role, created_at')
-      .eq('id', user.id)
+      .eq('id', userId)
       .single(),
     untypedSupabase
       .from('clinics')
@@ -116,8 +126,8 @@ async function DashboardAuthGate({ children }: { children: React.ReactNode }) {
     id: profileRow.id,
     full_name: profileRow.full_name,
     mobile_number: profileRow.mobile_number,
-    phone: profileRow.mobile_number ?? user.phone ?? '',
-    email: user.email ?? '',
+    phone: profileRow.mobile_number ?? claimPhone,
+    email: claimEmail,
     role: profileRow.role,
     clinic_id: null,
     created_at: profileRow.created_at ?? '',

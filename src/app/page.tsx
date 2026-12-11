@@ -8,7 +8,6 @@ import {
   Building2,
   CalendarClock,
   CalendarPlus,
-  CheckCircle2,
   Clock,
   LayoutDashboard,
   MapPin,
@@ -35,6 +34,18 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { formatTime12h } from '@/lib/utils';
 
+function formatSmartTitleCase(value: string | null | undefined): string {
+  const trimmed = value?.trim() ?? '';
+  if (!trimmed) return '';
+  return trimmed
+    .split(/\s+/)
+    .map((word) => {
+      if (word !== word.toLowerCase()) return word;
+      return word.replace(/[a-z]/i, (ch) => ch.toUpperCase());
+    })
+    .join(' ');
+}
+
 const FEATURES = [
   {
     icon: Activity,
@@ -47,21 +58,21 @@ const FEATURES = [
     icon: CalendarClock,
     title: 'Smart OPD Session Caps',
     description:
-      'Configure morning/evening shifts, token prefixes, average consult duration, and reserved walk-in buffers.',
+      'Configure morning and evening shifts, daily token limits, active consultation dates, and seamless walk-in issuance.',
     accent: 'text-sky-600 bg-sky-50',
   },
   {
     icon: Smartphone,
     title: 'Passwordless OTP Access',
     description:
-      'Frictionless 6-digit phone or email OTP login for clinic staff and patients — backed by Supabase Auth.',
+      'Fast 6-digit mobile OTP verification for clinic administrators and staff — secure, password-free sign-in in seconds.',
     accent: 'text-emerald-600 bg-emerald-50',
   },
   {
     icon: Stethoscope,
     title: 'Multi-Doctor Queue Routing',
     description:
-      'Track availability per doctor (Available, In Consultation, On Break) with isolated token prefixes.',
+      'Track live duty status per doctor (Available, In Consultation, On Break) with dedicated OPD queues.',
     accent: 'text-indigo-600 bg-indigo-50',
   },
   {
@@ -85,7 +96,7 @@ const PATIENT_STEPS = [
     step: '01',
     title: 'Pick Clinic & Specialist',
     description:
-      'Browse verified clinics, view live doctor availability, room number, and consultation fees.',
+      'Browse verified clinics, check live doctor schedules, shift timings, and remaining token slots.',
   },
   {
     step: '02',
@@ -112,7 +123,7 @@ const CLINIC_STEPS = [
     step: '02',
     title: 'Add Doctors & Sessions',
     description:
-      'Set doctor profiles, cabin numbers, weekday schedules, token prefixes, and walk-in buffers.',
+      'Add doctors, set daily OPD shifts, configure token limits, and enable upcoming consultation dates.',
   },
   {
     step: '03',
@@ -123,11 +134,14 @@ const CLINIC_STEPS = [
 ];
 
 export default function LandingPage() {
-  const { clinics, doctors, sessions, bookings, currentUser, isHydrated } = useAppState();
+  const { clinics, doctors, sessions, bookings, currentUser, isHydrated } =
+    useAppState();
   const registerClinicHref = getRegisterClinicHref(Boolean(currentUser));
   const [flowMode, setFlowMode] = useState<'patients' | 'clinics'>('patients');
   const isMockMode = dataService.isMockMode();
-  const [directory, setDirectory] = useState<PublicBookingDirectory | null>(null);
+  const [directory, setDirectory] = useState<PublicBookingDirectory | null>(
+    null
+  );
 
   const shouldRedirectToPortal =
     !isMockMode &&
@@ -159,12 +173,16 @@ export default function LandingPage() {
 
   const steps = flowMode === 'patients' ? PATIENT_STEPS : CLINIC_STEPS;
 
-  const clinicCount = isMockMode ? clinics.length : (directory?.clinics.length ?? 0);
-  const doctorCount = isMockMode ? doctors.length : (directory?.doctors.length ?? 0);
+  const clinicCount = isMockMode
+    ? clinics.length
+    : (directory?.clinics.length ?? 0);
+  const doctorCount = isMockMode
+    ? doctors.length
+    : (directory?.doctors.length ?? 0);
 
   const featuredClinics = useMemo(() => {
     if (!isMockMode && directory) {
-      return directory.clinics.slice(0, 3).map((clinic) => {
+      const mapped = directory.clinics.map((clinic) => {
         const clinicDoctors = directory.doctors.filter(
           (d) => d.clinic_id === clinic.id
         );
@@ -174,27 +192,50 @@ export default function LandingPage() {
         const nextDate = directory.dates.find((d) =>
           clinicSessions.some((s) => s.id === d.session_id)
         );
+        const formattedCity = formatSmartTitleCase(clinic.city);
+        const formattedAddress = [
+          formatSmartTitleCase(clinic.address),
+          formattedCity,
+        ]
+          .filter(Boolean)
+          .join(', ');
+
         return {
           id: clinic.id,
-          name: clinic.name,
+          name: formatSmartTitleCase(clinic.name) || clinic.name,
           typeLabel: 'Verified Clinic',
-          addressLabel: [clinic.address, clinic.city].filter(Boolean).join(', '),
+          addressLabel: formattedAddress || 'Verified OPD Facility',
           hoursLabel: '',
           docCount: clinicDoctors.length,
+          sessionCount: clinicSessions.length,
+          isLiveOpd: clinicSessions.length > 0,
           badgeLabel:
             clinicSessions.length > 0
               ? `${clinicSessions.length} Live OPD`
               : 'Open',
-          queueLabel: nextDate?.next_token
-            ? `#${nextDate.next_token}`
-            : '—',
+          queueLabel: nextDate?.next_token ? `#${nextDate.next_token}` : '—',
           queueCaption: 'Next Token',
-          avgLabel: clinic.city ?? '—',
+          avgLabel: formattedCity || '—',
           avgCaption: 'City',
-          href: `/book?clinic=${clinic.id}`,
+          href: `/book?clinic=${encodeURIComponent(clinic.id)}`,
+          statusHref: `/status?clinic=${encodeURIComponent(clinic.id)}`,
         };
       });
+
+      // Prioritize clinics with live doctors & active OPD sessions first
+      return mapped
+        .sort((a, b) => {
+          if (a.sessionCount !== b.sessionCount) {
+            return b.sessionCount - a.sessionCount;
+          }
+          if (a.docCount !== b.docCount) {
+            return b.docCount - a.docCount;
+          }
+          return a.name.localeCompare(b.name);
+        })
+        .slice(0, 3);
     }
+
     return clinics.slice(0, 3).map((clinic) => {
       const clinicDoctorIds = doctors
         .filter((d) => d.clinic_id === clinic.id && d.is_active)
@@ -215,62 +256,67 @@ export default function LandingPage() {
         addressLabel: `${clinic.address}, ${clinic.city}`,
         hoursLabel: `${formatTime12h(clinic.opening_time)} – ${formatTime12h(clinic.closing_time)}`,
         docCount: clinicDoctorIds.length,
+        sessionCount: liveSessCount,
+        isLiveOpd: liveSessCount > 0,
         badgeLabel: liveSessCount > 0 ? `${liveSessCount} Live OPD` : 'Open',
         queueLabel: String(waitingCount),
         queueCaption: 'In Queue',
         avgLabel: `${clinic.avg_consultation_minutes}m`,
         avgCaption: 'Avg Turn',
         href: `/book?clinic=${clinic.slug}`,
+        statusHref: `/status`,
       };
     });
   }, [isMockMode, directory, clinics, doctors, sessions, bookings]);
 
   if (shouldRedirectToPortal) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] px-4">
+      <div className="min-h-screen flex items-center justify-center bg-[#EEF2F6] px-4">
         <div className="rounded-2xl border border-slate-200 bg-white px-6 py-5 text-center shadow-sm space-y-2">
           <div className="h-6 w-6 mx-auto rounded-full border-2 border-teal-600 border-t-transparent animate-spin" />
-          <p className="text-sm font-semibold text-slate-700">Opening your portal...</p>
+          <p className="text-sm font-semibold text-slate-700">
+            Opening your portal...
+          </p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
+    <div className="min-h-screen flex flex-col bg-[#EEF2F6]">
       <PublicNavbar />
 
       <main className="flex-1">
-        {/* Hero Section */}
-        <section className="relative overflow-hidden border-b border-slate-200/80 bg-white">
-          <div className="absolute inset-0 bg-clinical-grid opacity-35 pointer-events-none" />
-          <div className="absolute -top-32 right-0 h-96 w-96 rounded-full bg-teal-100/50 blur-3xl pointer-events-none" />
+        {/* Hero Section on soft clinical mist gradient */}
+        <section className="relative overflow-hidden border-b border-slate-200/90 bg-gradient-to-b from-[#E7F3F2] via-[#F0F5F8] to-[#EEF2F6]">
+          <div className="absolute inset-0 bg-clinical-grid opacity-40 pointer-events-none" />
+          <div className="absolute -top-32 right-0 h-96 w-96 rounded-full bg-teal-200/35 blur-3xl pointer-events-none" />
 
-          <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-5 pb-12 sm:pt-7 sm:pb-16 lg:pt-8 lg:pb-24">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-12 items-center">
               {/* Left Copy */}
-              <div className="lg:col-span-6 space-y-6">
-                <div className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50/90 px-3.5 py-1.5 text-xs font-bold text-teal-800">
-                  <Zap className="h-3.5 w-3.5 text-teal-600" />
+              <div className="lg:col-span-6 space-y-5 sm:space-y-6">
+                <div className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-white/90 px-3.5 py-1.5 text-xs font-bold text-teal-800 shadow-2xs">
+                  <Zap className="h-3.5 w-3.5 text-teal-600 shrink-0" />
                   Zero-Crowding Clinic OPD Platform
                 </div>
 
-                <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-slate-900 leading-[1.12]">
+                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-slate-900 leading-[1.12]">
                   Calm waiting rooms.{' '}
-                  <span className="text-teal-600">
+                  <span className="text-teal-700">
                     Predictable doctor tokens.
                   </span>
                 </h1>
 
                 <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-xl">
-                  TokenDesk connects patients and outpatient clinics with
-                  real-time token booking, doctor session capacity controls, and
-                  live queue tracking — powered by Next.js and Supabase
-                  PostgreSQL.
+                  TokenDesk connects patients and outpatient clinics with instant
+                  online token booking, smart doctor session limits, and live
+                  queue tracking — keeping every waiting room calm and
+                  organized.
                 </p>
 
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
-                  <Link href="/book">
+                  <Link href="/book" className="w-full sm:w-auto">
                     <Button
                       size="lg"
                       className="w-full sm:w-auto"
@@ -279,11 +325,11 @@ export default function LandingPage() {
                       Book a Token
                     </Button>
                   </Link>
-                  <Link href={registerClinicHref}>
+                  <Link href={registerClinicHref} className="w-full sm:w-auto">
                     <Button
                       variant="outline"
                       size="lg"
-                      className="w-full sm:w-auto"
+                      className="w-full sm:w-auto bg-white"
                       leftIcon={<Building2 className="h-4 w-4" />}
                     >
                       Register Your Clinic
@@ -291,28 +337,28 @@ export default function LandingPage() {
                   </Link>
                 </div>
 
-                <div className="grid grid-cols-3 gap-4 pt-4 border-t border-slate-100 max-w-lg">
-                  <div>
+                <div className="grid grid-cols-3 gap-3 sm:gap-6 pt-5 border-t border-slate-300/60 max-w-lg">
+                  <div className="min-w-0">
                     <p className="font-mono-token text-xl sm:text-2xl font-extrabold text-slate-900">
                       {clinicCount > 0 ? `${clinicCount}+` : 'Live'}
                     </p>
-                    <p className="text-xs text-slate-500 font-medium">
+                    <p className="text-[11px] sm:text-xs text-slate-600 font-medium truncate">
                       Active Clinics
                     </p>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="font-mono-token text-xl sm:text-2xl font-extrabold text-slate-900">
                       {doctorCount > 0 ? doctorCount : 'Multi'}
                     </p>
-                    <p className="text-xs text-slate-500 font-medium">
+                    <p className="text-[11px] sm:text-xs text-slate-600 font-medium truncate">
                       OPD Specialists
                     </p>
                   </div>
-                  <div>
-                    <p className="font-mono-token text-xl sm:text-2xl font-extrabold text-teal-600">
+                  <div className="min-w-0">
+                    <p className="font-mono-token text-xl sm:text-2xl font-extrabold text-teal-700">
                       ~12 min
                     </p>
-                    <p className="text-xs text-slate-500 font-medium">
+                    <p className="text-[11px] sm:text-xs text-slate-600 font-medium truncate">
                       Avg Lobby Wait
                     </p>
                   </div>
@@ -320,16 +366,16 @@ export default function LandingPage() {
               </div>
 
               {/* Right Interactive Live Queue Preview */}
-              <div className="lg:col-span-6">
+              <div className="lg:col-span-6 min-w-0">
                 <LiveQueueHeroWidget />
               </div>
             </div>
           </div>
         </section>
 
-        {/* Quick Access to All Modules */}
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 -mt-6 relative z-10">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        {/* Quick Access Strip — clean floating white cards over #EEF2F6 */}
+        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-6 lg:pt-0 lg:-mt-8 relative z-10">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
             {[
               {
                 href: '/book',
@@ -337,6 +383,7 @@ export default function LandingPage() {
                 desc: 'Book doctor slots in 4 steps',
                 icon: CalendarPlus,
                 badge: 'Patient',
+                prefetch: undefined,
               },
               {
                 href: '/status',
@@ -344,6 +391,7 @@ export default function LandingPage() {
                 desc: 'Real-time queue & turn timer',
                 icon: Activity,
                 badge: 'Live Feed',
+                prefetch: undefined,
               },
               {
                 href: registerClinicHref,
@@ -351,6 +399,7 @@ export default function LandingPage() {
                 desc: 'Onboard clinic in 3 steps',
                 icon: Building2,
                 badge: 'Onboarding',
+                prefetch: undefined,
               },
               {
                 href: '/clinicdashboard',
@@ -358,6 +407,7 @@ export default function LandingPage() {
                 desc: 'Manage queues, doctors & OPD',
                 icon: LayoutDashboard,
                 badge: 'Admin',
+                prefetch: false as const,
               },
             ].map((card) => {
               const Icon = card.icon;
@@ -365,7 +415,8 @@ export default function LandingPage() {
                 <Link
                   key={card.href}
                   href={card.href}
-                  className="group rounded-2xl border border-slate-200 bg-white p-4 shadow-sm hover:border-teal-300 hover:shadow-md transition-all flex items-start gap-3.5"
+                  prefetch={card.prefetch}
+                  className="group h-full rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-sm shadow-slate-900/[0.04] hover:border-teal-300 hover:shadow-md hover:-translate-y-0.5 transition-all flex items-start gap-3.5"
                 >
                   <div className="rounded-xl bg-teal-50 p-2.5 text-teal-700 group-hover:bg-teal-600 group-hover:text-white transition-colors shrink-0">
                     <Icon className="h-5 w-5" />
@@ -375,12 +426,14 @@ export default function LandingPage() {
                       <span className="text-[11px] font-bold uppercase tracking-wider text-teal-700">
                         {card.badge}
                       </span>
-                      <ArrowRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-teal-600 group-hover:translate-x-0.5 transition-all" />
+                      <ArrowRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-teal-600 group-hover:translate-x-0.5 transition-all shrink-0" />
                     </div>
                     <h3 className="text-sm font-bold text-slate-900 mt-0.5">
                       {card.title}
                     </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">{card.desc}</p>
+                    <p className="text-xs text-slate-500 mt-0.5 leading-snug">
+                      {card.desc}
+                    </p>
                   </div>
                 </Link>
               );
@@ -388,39 +441,40 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Feature Bento Grid */}
+        {/* Feature Bento Grid — crisp white cards on cool #EEF2F6 */}
         <section
           id="features"
-          className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 sm:py-20"
+          className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-14 sm:py-16 lg:py-20"
         >
-          <div className="text-center max-w-2xl mx-auto mb-12">
+          <div className="text-center max-w-2xl mx-auto mb-10 sm:mb-12">
             <Badge variant="teal">Built for Outpatient Precision</Badge>
             <h2 className="mt-3 text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-              Everything clinics & patients need for effortless OPD flow
+              Everything clinics &amp; patients need for effortless OPD flow
             </h2>
             <p className="mt-3 text-sm sm:text-base text-slate-600">
-              Designed cleanly around Supabase profiles, clinics, doctors, and
-              session capacity rules.
+              Purpose-built for modern outpatient clinics to manage doctors,
+              daily shift capacities, walk-ins, and live patient flow
+              effortlessly.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
             {FEATURES.map((feat) => {
               const Icon = feat.icon;
               return (
                 <div
                   key={feat.title}
-                  className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs hover:shadow-md hover:border-slate-300 transition-all"
+                  className="h-full flex flex-col rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs ring-1 ring-slate-900/[0.02] hover:shadow-md hover:border-slate-300 transition-all"
                 >
                   <div
-                    className={`inline-flex h-11 w-11 items-center justify-center rounded-xl ${feat.accent}`}
+                    className={`inline-flex h-11 w-11 items-center justify-center rounded-xl shrink-0 ${feat.accent}`}
                   >
                     <Icon className="h-5 w-5" />
                   </div>
                   <h3 className="mt-4 text-base font-bold text-slate-900">
                     {feat.title}
                   </h3>
-                  <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                  <p className="mt-2 text-sm text-slate-600 leading-relaxed flex-1">
                     {feat.description}
                   </p>
                 </div>
@@ -429,10 +483,10 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Interactive How It Works */}
-        <section className="bg-white border-y border-slate-200/80 py-16">
+        {/* Interactive How It Works — recessed slate-mist band */}
+        <section className="bg-[#E3EBF0]/80 border-y border-slate-200/90 py-14 sm:py-16 lg:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 sm:mb-10">
               <div>
                 <Badge variant="sky">Workflows</Badge>
                 <h2 className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
@@ -440,13 +494,13 @@ export default function LandingPage() {
                 </h2>
               </div>
 
-              <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200 self-start">
+              <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-xl bg-white/90 p-1 border border-slate-200/90 shadow-2xs self-start">
                 <button
                   type="button"
                   onClick={() => setFlowMode('patients')}
                   className={`rounded-lg px-4 py-2 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
                     flowMode === 'patients'
-                      ? 'bg-white text-slate-900 shadow-xs'
+                      ? 'bg-teal-600 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -457,7 +511,7 @@ export default function LandingPage() {
                   onClick={() => setFlowMode('clinics')}
                   className={`rounded-lg px-4 py-2 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
                     flowMode === 'clinics'
-                      ? 'bg-white text-slate-900 shadow-xs'
+                      ? 'bg-teal-600 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -466,19 +520,19 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
               {steps.map((item) => (
                 <div
                   key={item.step}
-                  className="rounded-2xl border border-slate-200 bg-[#F8FAFC] p-6"
+                  className="h-full flex flex-col rounded-2xl border border-slate-200/90 bg-white p-6 sm:p-7 shadow-xs"
                 >
-                  <span className="font-mono-token text-xs font-extrabold text-teal-700 bg-teal-50 border border-teal-200 rounded-lg px-2.5 py-1">
+                  <span className="font-mono-token text-xs font-extrabold text-teal-700 bg-teal-50 border border-teal-200 rounded-lg px-2.5 py-1 self-start">
                     STEP {item.step}
                   </span>
                   <h3 className="mt-4 text-lg font-bold text-slate-900">
                     {item.title}
                   </h3>
-                  <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                  <p className="mt-2 text-sm text-slate-600 leading-relaxed flex-1">
                     {item.description}
                   </p>
                 </div>
@@ -487,8 +541,8 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Featured Live Clinics */}
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16">
+        {/* Featured Live Clinics — crisp white cards over #EEF2F6 */}
+        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-14 sm:py-16 lg:py-20">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
             <div>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
@@ -498,62 +552,87 @@ export default function LandingPage() {
                 Pick a clinic to view live doctor sessions and reserve your spot.
               </p>
             </div>
-            <Link href="/book">
-              <Button variant="outline" size="sm">
+            <Link href="/book" className="self-start sm:self-auto">
+              <Button
+                variant="outline"
+                size="sm"
+                className="bg-white"
+                rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
+              >
                 View All Clinics
               </Button>
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
             {featuredClinics.map((clinic) => (
               <div
                 key={clinic.id}
-                className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col justify-between gap-5"
+                className="h-full rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs hover:shadow-md hover:border-teal-300/80 transition-all flex flex-col justify-between gap-5"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <Badge variant="emerald" dot pulse>
+                    <Badge
+                      variant={clinic.isLiveOpd ? 'emerald' : 'teal'}
+                      dot={clinic.isLiveOpd}
+                      pulse={clinic.isLiveOpd}
+                    >
                       {clinic.badgeLabel}
                     </Badge>
-                    <span className="text-xs font-medium text-slate-500">
+                    <span className="text-xs font-medium text-slate-500 truncate">
                       {clinic.typeLabel}
                     </span>
                   </div>
 
-                  <h3 className="mt-3 text-base font-bold text-slate-900">
+                  <h3 className="mt-3.5 text-base font-bold text-slate-900 truncate">
                     {clinic.name}
                   </h3>
-                  <p className="mt-1 text-xs text-slate-500 flex items-center gap-1">
+                  <p className="mt-1 text-xs text-slate-500 flex items-center gap-1 min-w-0">
                     <MapPin className="h-3.5 w-3.5 text-teal-600 shrink-0" />
-                    {clinic.addressLabel}
+                    <span className="truncate">{clinic.addressLabel}</span>
                   </p>
 
-                  <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-center border border-slate-100">
-                    <div>
+                  <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-[#F4F7FA] p-3 text-center border border-slate-200/70">
+                    <div className="min-w-0">
                       <p className="font-mono-token text-sm font-bold text-slate-900">
                         {clinic.docCount}
                       </p>
                       <p className="text-[11px] text-slate-500">Doctors</p>
                     </div>
-                    <div>
+                    <div className="min-w-0 border-x border-slate-200/80 px-1">
                       <p className="font-mono-token text-sm font-bold text-slate-900">
                         {clinic.queueLabel}
                       </p>
-                      <p className="text-[11px] text-slate-500">{clinic.queueCaption}</p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        {clinic.queueCaption}
+                      </p>
                     </div>
-                    <div>
-                      <p className="font-mono-token text-sm font-bold text-teal-700">
+                    <div className="min-w-0">
+                      <p className="font-mono-token text-sm font-bold text-teal-700 truncate">
                         {clinic.avgLabel}
                       </p>
-                      <p className="text-[11px] text-slate-500">{clinic.avgCaption}</p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        {clinic.avgCaption}
+                      </p>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
-                  <span className="text-xs text-slate-500">{clinic.hoursLabel}</span>
-                  <Link href={clinic.href}>
+                <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-100">
+                  {clinic.hoursLabel ? (
+                    <span className="text-xs text-slate-500 truncate">
+                      {clinic.hoursLabel}
+                    </span>
+                  ) : (
+                    <Link
+                      href={clinic.statusHref}
+                      className="text-xs font-semibold text-teal-700 hover:text-teal-800 inline-flex items-center gap-1"
+                    >
+                      Live Queue
+                      <ArrowRight className="h-3 w-3" />
+                    </Link>
+                  )}
+                  <Link href={clinic.href} className="shrink-0">
                     <Button
                       size="sm"
                       rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
@@ -565,41 +644,51 @@ export default function LandingPage() {
               </div>
             ))}
             {featuredClinics.length === 0 && (
-              <p className="text-sm text-slate-500 md:col-span-3">
-                No verified clinics are accepting tokens right now. Check back soon or register your clinic.
-              </p>
+              <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center sm:col-span-2 lg:col-span-3">
+                <p className="text-sm text-slate-500">
+                  No verified clinics are accepting tokens right now. Check back
+                  soon or register your clinic.
+                </p>
+              </div>
             )}
           </div>
         </section>
 
         {/* Bottom CTA Banner */}
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pb-16">
-          <div className="rounded-3xl bg-slate-950 px-6 py-10 sm:px-12 sm:py-12 text-white flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
-            <div className="max-w-2xl space-y-2.5">
+        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pb-14 sm:pb-16 lg:pb-20">
+          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-[#0B2D2C] px-6 py-9 sm:px-10 sm:py-12 lg:px-12 text-white shadow-xl shadow-slate-900/15 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+            <div className="max-w-2xl space-y-2.5 relative z-10">
               <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-teal-400">
-                <ShieldCheck className="h-4 w-4" />
-                Ready for Supabase PostgreSQL Sync
+                <ShieldCheck className="h-4 w-4 shrink-0" />
+                Built for Modern Outpatient Clinics
               </div>
               <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
                 Launch your clinic&apos;s digital token desk today.
               </h2>
-              <p className="text-sm text-slate-300 leading-relaxed">
+              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
                 Register your clinic profile, configure doctor OPD sessions, and
-                start issuing online & walk-in tokens in under three minutes.
+                start issuing online &amp; walk-in tokens in under three
+                minutes.
               </p>
             </div>
-            <div className="flex flex-wrap gap-3 shrink-0">
-              <Link href={registerClinicHref}>
-                <Button size="lg">Register Clinic</Button>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto shrink-0 relative z-10">
+              <Link href={registerClinicHref} className="w-full sm:w-auto">
+                <Button size="lg" className="w-full sm:w-auto">
+                  Register Clinic
+                </Button>
               </Link>
-              <Link href="/clinicdashboard">
+              <Link
+                href="/clinicdashboard"
+                prefetch={false}
+                className="w-full sm:w-auto"
+              >
                 <Button
                   variant="outline"
                   size="lg"
-                  className="bg-slate-900 border-slate-700 text-white hover:bg-slate-800 hover:border-slate-600"
-                  leftIcon={<CheckCircle2 className="h-4 w-4 text-teal-400" />}
+                  className="w-full sm:w-auto bg-slate-900/90 border-slate-700 text-white hover:bg-slate-800 hover:border-slate-600"
+                  leftIcon={<LayoutDashboard className="h-4 w-4 text-teal-400" />}
                 >
-                  Explore Admin Demo
+                  Clinic Portal
                 </Button>
               </Link>
             </div>

@@ -14,6 +14,7 @@ export type NavItemId =
   | 'bookings'
   | 'profile'
   | 'clinic_portal'
+  | 'queue'
   | 'doctors'
   | 'sessions'
   | 'super_admin';
@@ -78,12 +79,14 @@ export function getDashboardSidebarItems(kind: NavViewerKind): NavItem[] {
   if (kind === 'doctor') {
     return [
       { id: 'clinic_portal', href: '/clinicdashboard', label: 'Queue & Overview' },
+      { id: 'queue', href: '/clinicdashboard/queue', label: 'Queue' },
       { id: 'sessions', href: '/clinicdashboard/sessions', label: 'Session Config' },
     ];
   }
 
   return [
     { id: 'clinic_portal', href: '/clinicdashboard', label: 'Queue & Overview' },
+    { id: 'queue', href: '/clinicdashboard/queue', label: 'Queue' },
     { id: 'doctors', href: '/clinicdashboard/doctors', label: 'Doctor Management' },
     { id: 'sessions', href: '/clinicdashboard/sessions', label: 'Session Config' },
   ];

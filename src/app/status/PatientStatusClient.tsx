@@ -1080,9 +1080,9 @@ function PatientStatusContent() {
     specialtyFilter !== 'ALL';
 
   return (
-    <main className="flex-1 mx-auto max-w-6xl w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6">
+    <main className="flex-1 mx-auto max-w-[1440px] w-full px-4 sm:px-6 lg:px-8 xl:px-10 py-5 sm:py-8 space-y-6">
       {/* Top Command Header & Scalable Filter Toolbar */}
-      <div className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+      <div className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm shadow-slate-900/[0.04] ring-1 ring-slate-900/[0.02] space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -1110,7 +1110,7 @@ function PatientStatusContent() {
           <div
             role="tablist"
             aria-label="Queue tracker mode"
-            className="inline-flex items-center rounded-2xl bg-slate-100 p-1 self-start lg:self-auto"
+            className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-center rounded-2xl bg-[#E9EFF4] p-1 border border-slate-200/70 self-start lg:self-auto"
           >
             <button
               type="button"
@@ -1121,13 +1121,13 @@ function PatientStatusContent() {
                 setViewMode('board');
                 setQueueError(null);
               }}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
                 activeTab === 'boards'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Building2 className="h-3.5 w-3.5 text-teal-600" />
+              <Building2 className="h-3.5 w-3.5 text-teal-600 shrink-0" />
               Live Clinic Boards
             </button>
             <button
@@ -1140,13 +1140,13 @@ function PatientStatusContent() {
                   setViewMode('personal');
                 }
               }}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
                 activeTab === 'track'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Ticket className="h-3.5 w-3.5 text-teal-600" />
+              <Ticket className="h-3.5 w-3.5 text-teal-600 shrink-0" />
               Track My Token
               {personalTokenChips.length > 0 && (
                 <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-teal-600 px-1.5 text-[10px] font-bold text-white">
@@ -1160,7 +1160,7 @@ function PatientStatusContent() {
         {/* Mode A: Scalable Filter Bar for Multi-Clinic & Multi-Doctor Directory */}
         {activeTab === 'boards' ? (
           <div className="space-y-3">
-            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-2.5 flex flex-col lg:flex-row lg:items-center gap-2.5">
+            <div className="rounded-2xl border border-slate-200/80 bg-[#F4F7FA] p-2.5 flex flex-col lg:flex-row lg:items-center gap-2.5">
               {/* Live Search */}
               <div className="relative flex-1 min-w-0">
                 <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1191,7 +1191,7 @@ function PatientStatusContent() {
                   setClinicFilterId(e.target.value);
                   setViewMode('board');
                 }}
-                className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs sm:text-sm font-semibold text-slate-700 focus:border-teal-600 focus:outline-none lg:max-w-[240px]"
+                className="h-10 w-full lg:w-auto rounded-xl border border-slate-200 bg-white px-3 text-xs sm:text-sm font-semibold text-slate-700 focus:border-teal-600 focus:outline-none lg:max-w-[280px]"
               >
                 <option value="ALL">All Clinics ({clinicOptions.length})</option>
                 {clinicOptions.map((c) => (
@@ -1208,7 +1208,7 @@ function PatientStatusContent() {
                   aria-label="Filter by specialty"
                   value={specialtyFilter}
                   onChange={(e) => setSpecialtyFilter(e.target.value)}
-                  className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs sm:text-sm font-semibold text-slate-700 focus:border-teal-600 focus:outline-none lg:max-w-[200px]"
+                  className="h-10 w-full lg:w-auto rounded-xl border border-slate-200 bg-white px-3 text-xs sm:text-sm font-semibold text-slate-700 focus:border-teal-600 focus:outline-none lg:max-w-[240px]"
                 >
                   <option value="ALL">All Specialties</option>
                   {availableSpecialties.map((spec) => (
@@ -1220,7 +1220,7 @@ function PatientStatusContent() {
               )}
 
               {/* Today vs Upcoming Segmented Pill */}
-              <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white p-1 shrink-0 self-start lg:self-auto">
+              <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-center rounded-xl border border-slate-200 bg-white p-1 shrink-0 self-start lg:self-auto">
                 <button
                   type="button"
                   onClick={() => setPreferredDateScope('today')}
@@ -1301,7 +1301,7 @@ function PatientStatusContent() {
                         className={`flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition-all cursor-pointer ${
                           isSelected
                             ? 'border-teal-600 bg-teal-50/80 ring-1 ring-teal-500/20'
-                            : 'border-slate-200 bg-slate-50/70 hover:bg-white hover:border-slate-300'
+                            : 'border-slate-200/80 bg-[#F4F7FA] hover:bg-white hover:border-slate-300'
                         }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -1334,7 +1334,7 @@ function PatientStatusContent() {
 
             <form
               onSubmit={handleTrackByRefSubmit}
-              className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
+              className="rounded-2xl border border-slate-200/80 bg-[#F4F7FA] p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
             >
               <div className="sm:col-span-5 space-y-1">
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -1346,7 +1346,7 @@ function PatientStatusContent() {
                     type="text"
                     value={refIdInput}
                     onChange={(e) => setRefIdInput(e.target.value)}
-                    placeholder="Paste full Booking Ref ID..."
+                    placeholder="Enter your Booking Ref ID..."
                     className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none"
                   />
                 </div>
@@ -1443,7 +1443,7 @@ function PatientStatusContent() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 xl:gap-8 items-start">
           {/* Left: Hero Live Board / Personal Token Tracker (7 cols) */}
           <div ref={heroCardRef} className="lg:col-span-7 space-y-5">
             {showPersonalView ? (
@@ -1939,7 +1939,7 @@ function PatientStatusContent() {
                     </p>
                   </div>
                   <Badge variant={realtimeConnected ? 'emerald' : 'slate'} dot>
-                    {realtimeConnected ? 'Realtime' : 'Synced'}
+                    {realtimeConnected ? 'Live' : 'Synced'}
                   </Badge>
                 </CardHeader>
 
@@ -1980,8 +1980,8 @@ function PatientStatusContent() {
                   <div className="rounded-2xl border border-teal-100 bg-teal-50/70 p-3 flex items-start gap-2.5 text-xs text-teal-900">
                     <ShieldCheck className="h-4 w-4 text-teal-700 shrink-0 mt-0.5" />
                     <p className="leading-relaxed">
-                      Other patients&apos; names and mobile numbers stay private under
-                      PostgreSQL RLS.
+                      Other patients&apos; names and contact details always stay
+                      private.
                     </p>
                   </div>
                 </CardContent>
@@ -2050,7 +2050,7 @@ function PatientStatusContent() {
                           type="button"
                           onClick={() => toggleClinicGroup(clinicGroup.clinicId)}
                           aria-expanded={expanded}
-                          className="w-full px-4 py-3 flex items-center justify-between gap-2 bg-slate-50/70 hover:bg-slate-100/80 transition-colors text-left cursor-pointer"
+                          className="w-full px-4 py-3 flex items-center justify-between gap-2 bg-[#F4F7FA] hover:bg-[#E9EFF4] transition-colors text-left cursor-pointer"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             <span className="h-8 w-8 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-teal-700 shrink-0">

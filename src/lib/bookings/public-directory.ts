@@ -523,7 +523,7 @@ export async function createOnlineBooking(input: {
   if (response.status === 404 || response.status === 405) {
     throw new PublicBookingError(
       'GUEST_ENDPOINT_UNAVAILABLE',
-      'Direct guest booking is waiting on the backend POST /api/public/bookings endpoint (currently returning 404 on the live backend). Ask the backend team to deploy /api/public/bookings so visitors can book without login or OTP.'
+      'Online booking is temporarily unavailable. Please try again shortly or contact the clinic desk.'
     );
   }
 

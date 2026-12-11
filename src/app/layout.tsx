@@ -1,25 +1,32 @@
 import type { Metadata, Viewport } from 'next';
-import { JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
+import { DM_Sans, IBM_Plex_Mono, Manrope } from 'next/font/google';
 import { AppStateProvider } from '@/context/AppStateContext';
 import { ToastProvider } from '@/components/ui/ToastProvider';
 import './globals.css';
 
-const plusJakarta = Plus_Jakarta_Sans({
+const dmSans = DM_Sans({
   subsets: ['latin'],
-  variable: '--font-plus-jakarta',
+  variable: '--font-dm-sans',
   display: 'swap',
 });
 
-const jetbrainsMono = JetBrains_Mono({
+const manrope = Manrope({
   subsets: ['latin'],
-  variable: '--font-jetbrains-mono',
+  variable: '--font-manrope',
+  display: 'swap',
+});
+
+const ibmPlexMono = IBM_Plex_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-ibm-plex-mono',
   display: 'swap',
 });
 
 export const metadata: Metadata = {
   title: 'TokenDesk — Smart Clinic Token Booking & Live Queue OS',
   description:
-    'Modern outpatient token booking, doctor session configuration, and live queue tracking platform built with Next.js, TypeScript, Tailwind CSS, and Supabase.',
+    'Modern outpatient token booking, doctor OPD session management, and real-time live queue tracking for clinics and patients.',
 };
 
 export const viewport: Viewport = {
@@ -35,9 +42,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${plusJakarta.variable} ${jetbrainsMono.variable} h-full`}
+      className={`${dmSans.variable} ${manrope.variable} ${ibmPlexMono.variable} h-full`}
     >
-      <body className="min-h-full flex flex-col overflow-x-clip bg-[#F8FAFC] text-slate-900 antialiased">
+      <body className="min-h-full flex flex-col overflow-x-clip bg-[#EEF2F6] text-slate-900 antialiased">
         <ToastProvider>
           <AppStateProvider>{children}</AppStateProvider>
         </ToastProvider>

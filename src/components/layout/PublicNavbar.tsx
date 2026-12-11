@@ -44,7 +44,8 @@ export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | n
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
-  const activeUser = isHydrated ? currentUser : initialUser;
+  const isAuthRoute = pathname === '/login' || pathname === '/register';
+  const activeUser = isAuthRoute ? null : isHydrated ? currentUser : initialUser;
   const viewerKind = resolveNavViewerKind(activeUser);
   const navItems = getPrimaryNavItems(viewerKind);
   const isClinicUser = isClinicPortalViewer(viewerKind);

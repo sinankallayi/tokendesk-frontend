@@ -98,6 +98,26 @@ const STEPS_META: Array<{ id: StepNumber; label: string }> = [
   { id: 4, label: 'Patient Details' },
 ];
 
+function formatSmartTitleCase(value: string | null | undefined): string {
+  const trimmed = value?.trim() ?? '';
+  if (!trimmed) return '';
+  return trimmed
+    .split(/\s+/)
+    .map((word) => {
+      if (word !== word.toLowerCase()) return word;
+      return word.replace(/[a-z]/i, (ch) => ch.toUpperCase());
+    })
+    .join(' ');
+}
+
+function formatDoctorDisplayName(name: string | null | undefined): string {
+  const trimmed = name?.trim() ?? '';
+  if (!trimmed) return 'Doctor';
+  const withoutPrefix = trimmed.replace(/^dr\.?\s+/i, '').trim();
+  const formatted = formatSmartTitleCase(withoutPrefix);
+  return formatted ? `Dr. ${formatted}` : 'Doctor';
+}
+
 function formatDateIso(date: Date): string {
   const yyyy = date.getFullYear();
   const mm = String(date.getMonth() + 1).padStart(2, '0');
@@ -854,8 +874,8 @@ function BookTokenContent() {
     );
 
     return (
-      <main className="flex-1 bg-gradient-to-b from-slate-50 via-white to-teal-50/30 py-8 sm:py-12">
-        <div className="mx-auto max-w-3xl px-4 sm:px-6 space-y-6">
+      <main className="flex-1 bg-gradient-to-b from-[#E7F3F2]/70 via-[#EEF2F6] to-[#EEF2F6] py-6 sm:py-10">
+        <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 space-y-6">
           {/* Success Header */}
           <div className="text-center space-y-2">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700 shadow-sm">
@@ -874,27 +894,30 @@ function BookTokenContent() {
           </div>
 
           {/* Perforated Digital Token Pass */}
-          <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-teal-900/5">
+          <div className="overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-xl shadow-slate-900/[0.07]">
             {/* Top Clinic Banner */}
             <div className="bg-gradient-to-r from-teal-700 via-teal-600 to-emerald-600 px-6 py-5 text-white">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
+                <div className="min-w-0">
                   <p className="text-xs font-semibold uppercase tracking-wider text-teal-100">
                     TokenDesk Digital OPD Pass
                   </p>
-                  <h2 className="mt-0.5 text-lg sm:text-xl font-bold">
-                    {latestPass.clinic.name}
+                  <h2 className="mt-0.5 text-lg sm:text-xl font-bold truncate">
+                    {formatSmartTitleCase(latestPass.clinic.name) || latestPass.clinic.name}
                   </h2>
                   {latestPass.clinic.city && (
                     <p className="mt-0.5 flex items-center gap-1 text-xs text-teal-50/90">
-                      <MapPin className="h-3.5 w-3.5" />
-                      {[latestPass.clinic.address, latestPass.clinic.city]
+                      <MapPin className="h-3.5 w-3.5 shrink-0" />
+                      {[
+                        formatSmartTitleCase(latestPass.clinic.address),
+                        formatSmartTitleCase(latestPass.clinic.city),
+                      ]
                         .filter(Boolean)
                         .join(', ')}
                     </p>
                   )}
                 </div>
-                <div className="rounded-xl bg-white/15 px-3.5 py-2 text-right backdrop-blur-sm">
+                <div className="rounded-xl bg-white/15 px-3.5 py-2 text-right backdrop-blur-sm shrink-0">
                   <p className="text-[11px] uppercase tracking-wider text-teal-100">
                     Your Token
                   </p>
@@ -906,10 +929,10 @@ function BookTokenContent() {
             </div>
 
             {/* Ticket Body & QR */}
-            <div className="p-6 sm:p-8">
+            <div className="p-5 sm:p-8">
               <div className="grid grid-cols-1 gap-6 sm:grid-cols-12 sm:items-center">
                 <div className="sm:col-span-8 space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-4">
                     <div>
                       <p className="text-xs font-medium text-slate-500">Patient</p>
                       <p className="mt-0.5 text-sm font-semibold text-slate-900">
@@ -933,23 +956,23 @@ function BookTokenContent() {
                     <div>
                       <p className="text-xs font-medium text-slate-500">Doctor</p>
                       <p className="mt-0.5 text-sm font-semibold text-slate-900">
-                        Dr. {latestPass.doctor.full_name}
+                        {formatDoctorDisplayName(latestPass.doctor.full_name)}
                       </p>
                       {latestPass.doctor.specialization && (
                         <p className="text-xs text-slate-500">
-                          {latestPass.doctor.specialization}
+                          {formatSmartTitleCase(latestPass.doctor.specialization)}
                         </p>
                       )}
                     </div>
                     <div>
                       <p className="text-xs font-medium text-slate-500">
-                        Date & Session
+                        Date &amp; Session
                       </p>
                       <p className="mt-0.5 text-sm font-semibold text-slate-900">
                         {formatDateFull(latestPass.sessionDate.date)}
                       </p>
                       <p className="text-xs text-slate-600">
-                        {latestPass.session.name} ({shiftInfo.label}) ·{' '}
+                        {formatSmartTitleCase(latestPass.session.name)} ({shiftInfo.label}) ·{' '}
                         {formatTime12h(latestPass.session.start_time)}–
                         {formatTime12h(latestPass.session.end_time)}
                       </p>
@@ -958,7 +981,7 @@ function BookTokenContent() {
                 </div>
 
                 {/* Deterministic QR */}
-                <div className="sm:col-span-4 flex flex-col items-center justify-center rounded-2xl border border-slate-100 bg-slate-50/80 p-4">
+                <div className="sm:col-span-4 flex flex-col items-center justify-center rounded-2xl border border-slate-200/80 bg-[#F4F7FA] p-4">
                   <QrCodeVisual value={latestPass.bookingId} size={112} />
                   <span className="mt-2 text-[11px] font-medium text-slate-500">
                     Scan at reception desk
@@ -968,32 +991,33 @@ function BookTokenContent() {
 
               {/* Perforated Tear Seam */}
               <div className="relative my-6 border-t-2 border-dashed border-slate-200">
-                <div className="absolute -left-9 -top-3 h-6 w-6 rounded-full bg-slate-50 border border-slate-200" />
-                <div className="absolute -right-9 -top-3 h-6 w-6 rounded-full bg-slate-50 border border-slate-200" />
+                <div className="absolute -left-9 -top-3 h-6 w-6 rounded-full bg-[#EEF2F6] border border-slate-200" />
+                <div className="absolute -right-9 -top-3 h-6 w-6 rounded-full bg-[#EEF2F6] border border-slate-200" />
               </div>
 
               {/* Reference & Actions */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-xs text-slate-500">
                   <span>Ref ID:</span>
-                  <code className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-slate-700">
+                  <code className="rounded-md bg-[#F4F7FA] border border-slate-200/70 px-2 py-0.5 font-mono text-slate-700">
                     {latestPass.bookingId.slice(0, 12)}
                   </code>
                   <button
                     type="button"
                     onClick={() => handleCopyBookingId(latestPass.bookingId)}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium text-teal-700 hover:bg-teal-50 transition-colors"
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium text-teal-700 hover:bg-teal-50 transition-colors cursor-pointer"
                   >
                     <Copy className="h-3.5 w-3.5" />
                     {copiedId === latestPass.bookingId ? 'Copied' : 'Copy'}
                   </button>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex flex-col min-[480px]:flex-row flex-wrap items-stretch min-[480px]:items-center gap-2.5">
                   <Button
                     type="button"
                     variant="primary"
                     size="md"
+                    className="w-full min-[480px]:w-auto"
                     leftIcon={<Users className="h-4 w-4" />}
                     onClick={handlePrepareAnotherPatientSameNumber}
                   >
@@ -1001,7 +1025,7 @@ function BookTokenContent() {
                   </Button>
                   <Link
                     href={`/status?booking=${encodeURIComponent(latestPass.bookingId)}`}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
                   >
                     <Activity className="h-4 w-4 text-teal-600" />
                     Track Live Queue
@@ -1021,7 +1045,7 @@ function BookTokenContent() {
 
           {/* All Tokens Booked In This Session */}
           {sessionBookedPasses.length > 1 && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm shadow-slate-900/[0.04]">
               <h3 className="text-sm font-semibold text-slate-900">
                 Tokens booked in this session ({sessionBookedPasses.length})
               </h3>
@@ -1032,17 +1056,17 @@ function BookTokenContent() {
                 {sessionBookedPasses.map((pass) => (
                   <div
                     key={pass.bookingId}
-                    className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5"
+                    className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-[#F4F7FA] px-3.5 py-2.5"
                   >
-                    <div>
-                      <p className="text-sm font-semibold text-slate-900">
+                    <div className="min-w-0 pr-2">
+                      <p className="text-sm font-semibold text-slate-900 truncate">
                         {pass.patientName}
                       </p>
-                      <p className="text-xs text-slate-500">
-                        Dr. {pass.doctor.full_name} · {pass.patientPhone}
+                      <p className="text-xs text-slate-500 truncate">
+                        {formatDoctorDisplayName(pass.doctor.full_name)} · {pass.patientPhone}
                       </p>
                     </div>
-                    <Badge variant="teal" className="font-mono font-bold">
+                    <Badge variant="teal" className="font-mono font-bold shrink-0">
                       {formatTokenCode(pass.tokenNumber)}
                     </Badge>
                   </div>
@@ -1056,12 +1080,12 @@ function BookTokenContent() {
   }
 
   return (
-    <main className="flex-1 bg-gradient-to-b from-slate-50 via-white to-slate-50 pb-16 pt-6 sm:pt-10">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+    <main className="flex-1 bg-gradient-to-b from-[#E7F3F2]/70 via-[#EEF2F6] to-[#EEF2F6] pb-14 pt-5 sm:pb-16 sm:pt-7">
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8 xl:px-10">
         {/* Page Header */}
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-white/90 px-3 py-1 text-xs font-semibold text-teal-800 shadow-2xs">
               <Sparkles className="h-3.5 w-3.5 text-teal-600" />
               Instant Online OPD Token Desk
             </div>
@@ -1075,7 +1099,7 @@ function BookTokenContent() {
 
           <Link
             href="/status"
-            className="inline-flex items-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 transition-colors"
+            className="inline-flex items-center gap-2 self-start rounded-xl border border-slate-200/90 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 transition-colors"
           >
             <Activity className="h-4 w-4 text-teal-600" />
             Live Queue Board
@@ -1083,7 +1107,7 @@ function BookTokenContent() {
         </div>
 
         {/* 4-Step Interactive Stepper */}
-        <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm">
+        <div className="mt-5 rounded-2xl border border-slate-200/90 bg-white p-3 sm:p-4 shadow-sm shadow-slate-900/[0.04] ring-1 ring-slate-900/[0.02]">
           <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
             {STEPS_META.map((item) => {
               const isCompleted =
@@ -1115,8 +1139,8 @@ function BookTokenContent() {
                         : isCompleted
                           ? 'bg-teal-50 text-teal-900 hover:bg-teal-100/80'
                           : isAccessible
-                            ? 'bg-slate-50 text-slate-700 hover:bg-slate-100'
-                            : 'cursor-not-allowed bg-slate-50/60 text-slate-400'
+                            ? 'bg-[#F4F7FA] text-slate-700 hover:bg-slate-100'
+                            : 'cursor-not-allowed bg-[#F4F7FA]/70 text-slate-400'
                     )}
                   >
                     <span
@@ -1142,9 +1166,9 @@ function BookTokenContent() {
         </div>
 
         {/* Main 2-Column Workspace */}
-        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+        <div className="mt-6 grid grid-cols-1 gap-6 xl:gap-8 lg:grid-cols-12 lg:items-start">
           {/* Primary Step Panel */}
-          <div className="lg:col-span-8 space-y-5">
+          <div className="lg:col-span-8 xl:col-span-9 space-y-5">
             {directoryError && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800">
                 <span>{directoryError}</span>
@@ -1162,7 +1186,7 @@ function BookTokenContent() {
 
             {/* STEP 1: CLINIC SELECTION */}
             {step === 1 && (
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-5">
+              <section className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm shadow-slate-900/[0.04] ring-1 ring-slate-900/[0.02] space-y-5">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <h2 className="text-lg font-bold text-slate-900">
@@ -1184,16 +1208,16 @@ function BookTokenContent() {
                 </div>
 
                 {directoryLoading ? (
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {[1, 2, 3, 4].map((skeleton) => (
                       <div
                         key={skeleton}
-                        className="h-36 animate-pulse rounded-2xl border border-slate-200 bg-slate-100/80"
+                        className="h-36 animate-pulse rounded-2xl border border-slate-200 bg-[#F4F7FA]"
                       />
                     ))}
                   </div>
                 ) : filteredClinics.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-10 text-center">
+                  <div className="rounded-2xl border border-dashed border-slate-200 bg-[#F4F7FA] px-6 py-10 text-center">
                     <Building2 className="mx-auto h-8 w-8 text-slate-400" />
                     <p className="mt-2 text-sm font-semibold text-slate-800">
                       No matching clinics found
@@ -1216,7 +1240,7 @@ function BookTokenContent() {
                     )}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {filteredClinics.map((clinic) => {
                       const stats = clinicStatsMap.get(clinic.id) ?? {
                         doctorCount: 0,
@@ -1224,7 +1248,11 @@ function BookTokenContent() {
                         totalRemaining: 0,
                       };
                       const isSelected = selectedClinicId === clinic.id;
-                      const locationLine = [clinic.address, clinic.city, clinic.state]
+                      const locationLine = [
+                        formatSmartTitleCase(clinic.address),
+                        formatSmartTitleCase(clinic.city),
+                        formatSmartTitleCase(clinic.state),
+                      ]
                         .filter(Boolean)
                         .join(', ');
 
@@ -1234,15 +1262,15 @@ function BookTokenContent() {
                           type="button"
                           onClick={() => handleSelectClinic(clinic.id)}
                           className={cn(
-                            'group flex flex-col justify-between rounded-2xl border p-5 text-left transition-all hover:shadow-md',
+                            'group h-full flex flex-col justify-between rounded-2xl border p-5 text-left transition-all hover:shadow-md',
                             isSelected
                               ? 'border-teal-500 bg-teal-50/40 ring-2 ring-teal-500/20'
-                              : 'border-slate-200 bg-white hover:border-teal-300'
+                              : 'border-slate-200/90 bg-white hover:border-teal-300'
                           )}
                         >
                           <div>
                             <div className="flex items-start justify-between gap-2">
-                              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
+                              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700 shrink-0">
                                 <Building2 className="h-5 w-5" />
                               </div>
                               {stats.totalRemaining > 0 ? (
@@ -1254,8 +1282,8 @@ function BookTokenContent() {
                               )}
                             </div>
 
-                            <h3 className="mt-3.5 text-base font-bold text-slate-900 group-hover:text-teal-700 transition-colors">
-                              {clinic.name}
+                            <h3 className="mt-3.5 text-base font-bold text-slate-900 group-hover:text-teal-700 transition-colors truncate">
+                              {formatSmartTitleCase(clinic.name) || clinic.name}
                             </h3>
                             <p className="mt-1 flex items-start gap-1.5 text-xs text-slate-500 line-clamp-2">
                               <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
@@ -1283,11 +1311,11 @@ function BookTokenContent() {
 
             {/* STEP 2: DOCTOR SELECTION */}
             {step === 2 && selectedClinic && (
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-5">
+              <section className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm shadow-slate-900/[0.04] ring-1 ring-slate-900/[0.02] space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
-                      {selectedClinic.name}
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-teal-700 truncate">
+                      {formatSmartTitleCase(selectedClinic.name) || selectedClinic.name}
                     </p>
                     <h2 className="text-lg font-bold text-slate-900">
                       Choose a specialist
@@ -1315,7 +1343,7 @@ function BookTokenContent() {
                         'rounded-full border px-3 py-1 text-xs font-semibold transition-colors',
                         specialtyFilter === 'ALL'
                           ? 'border-teal-600 bg-teal-600 text-white'
-                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                          : 'border-slate-200 bg-[#F4F7FA] text-slate-600 hover:bg-slate-100'
                       )}
                     >
                       All Specialties ({clinicDoctors.length})
@@ -1329,17 +1357,17 @@ function BookTokenContent() {
                           'rounded-full border px-3 py-1 text-xs font-semibold transition-colors',
                           specialtyFilter === spec
                             ? 'border-teal-600 bg-teal-600 text-white'
-                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                            : 'border-slate-200 bg-[#F4F7FA] text-slate-600 hover:bg-slate-100'
                         )}
                       >
-                        {spec}
+                        {formatSmartTitleCase(spec)}
                       </button>
                     ))}
                   </div>
                 )}
 
                 {filteredDoctors.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-10 text-center">
+                  <div className="rounded-2xl border border-dashed border-slate-200 bg-[#F4F7FA] px-6 py-10 text-center">
                     <User className="mx-auto h-8 w-8 text-slate-400" />
                     <p className="mt-2 text-sm font-semibold text-slate-800">
                       No doctors available for this clinic yet
@@ -1349,7 +1377,7 @@ function BookTokenContent() {
                     </p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {filteredDoctors.map((doc, idx) => {
                       const avail = doctorAvailabilityMap.get(doc.id) ?? {
                         totalRemaining: 0,
@@ -1366,10 +1394,10 @@ function BookTokenContent() {
                           type="button"
                           onClick={() => handleSelectDoctor(doc.id)}
                           className={cn(
-                            'group flex flex-col justify-between rounded-2xl border p-5 text-left transition-all hover:shadow-md',
+                            'group h-full flex flex-col justify-between rounded-2xl border p-5 text-left transition-all hover:shadow-md',
                             isSelected
                               ? 'border-teal-500 bg-teal-50/40 ring-2 ring-teal-500/20'
-                              : 'border-slate-200 bg-white hover:border-teal-300'
+                              : 'border-slate-200/90 bg-white hover:border-teal-300'
                           )}
                         >
                           <div className="flex items-start gap-3.5">
@@ -1383,10 +1411,12 @@ function BookTokenContent() {
                             </div>
                             <div className="min-w-0 flex-1">
                               <h3 className="truncate text-base font-bold text-slate-900 group-hover:text-teal-700 transition-colors">
-                                Dr. {doc.full_name}
+                                {formatDoctorDisplayName(doc.full_name)}
                               </h3>
-                              <p className="text-xs font-medium text-slate-500">
-                                {doc.specialization || 'General Consultant'}
+                              <p className="text-xs font-medium text-slate-500 truncate">
+                                {doc.specialization
+                                  ? formatSmartTitleCase(doc.specialization)
+                                  : 'General Consultant'}
                               </p>
                               <div className="mt-2 flex flex-wrap gap-1.5">
                                 {avail.totalRemaining > 0 ? (
@@ -1432,22 +1462,22 @@ function BookTokenContent() {
 
             {/* STEP 3: HORIZONTAL DATE CALENDAR STRIP & SHIFT CARDS */}
             {step === 3 && selectedClinic && selectedDoctor && (
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-6">
+              <section className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm shadow-slate-900/[0.04] ring-1 ring-slate-900/[0.02] space-y-6">
                 {/* Selected Doctor Header */}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-teal-600 text-sm font-bold text-white">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-teal-600 text-sm font-bold text-white">
                       {getInitials(selectedDoctor.full_name)}
                     </div>
-                    <div>
-                      <p className="text-xs font-medium text-slate-500">
-                        {selectedClinic.name}
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-slate-500 truncate">
+                        {formatSmartTitleCase(selectedClinic.name) || selectedClinic.name}
                       </p>
-                      <h2 className="text-lg font-bold text-slate-900">
-                        Dr. {selectedDoctor.full_name}
+                      <h2 className="text-lg font-bold text-slate-900 truncate">
+                        {formatDoctorDisplayName(selectedDoctor.full_name)}
                         {selectedDoctor.specialization && (
                           <span className="ml-2 text-sm font-medium text-teal-700">
-                            · {selectedDoctor.specialization}
+                            · {formatSmartTitleCase(selectedDoctor.specialization)}
                           </span>
                         )}
                       </h2>
@@ -1466,13 +1496,14 @@ function BookTokenContent() {
                 </div>
 
                 {doctorSlots.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-10 text-center">
+                  <div className="rounded-2xl border border-dashed border-slate-200 bg-[#F4F7FA] px-6 py-10 text-center">
                     <Calendar className="mx-auto h-8 w-8 text-slate-400" />
                     <p className="mt-2 text-sm font-semibold text-slate-800">
                       No upcoming sessions published yet
                     </p>
                     <p className="mt-1 text-xs text-slate-500">
-                      Please select another doctor at {selectedClinic.name}.
+                      Please select another doctor at{' '}
+                      {formatSmartTitleCase(selectedClinic.name) || selectedClinic.name}.
                     </p>
                   </div>
                 ) : (
@@ -1576,7 +1607,7 @@ function BookTokenContent() {
                         2. Pick Session Shift & Token Slot
                       </label>
 
-                      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
                         {visibleSlots.map(({ session, sessionDate, capacity }) => {
                           const isFull = capacity.remaining <= 0;
                           const isSelected =
@@ -1627,7 +1658,7 @@ function BookTokenContent() {
                                 </div>
 
                                 <h3 className="mt-3 text-base font-bold text-slate-900 group-hover:text-teal-700 transition-colors">
-                                  {session.name}
+                                  {formatSmartTitleCase(session.name) || session.name}
                                 </h3>
                                 <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-slate-600">
                                   <Clock className="h-3.5 w-3.5 text-slate-400" />
@@ -1697,12 +1728,12 @@ function BookTokenContent() {
 
             {/* STEP 4: PATIENT DETAILS & MULTI-PATIENT FLOW (ZERO LOGIN WALL) */}
             {step === 4 && selectedClinic && selectedDoctor && selectedSlot && (
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-6">
+              <section className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm shadow-slate-900/[0.04] ring-1 ring-slate-900/[0.02] space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-teal-700 truncate">
                       {formatDateFull(selectedSlot.sessionDate.date)} ·{' '}
-                      {selectedSlot.session.name}
+                      {formatSmartTitleCase(selectedSlot.session.name) || selectedSlot.session.name}
                     </p>
                     <h2 className="text-lg font-bold text-slate-900">
                       Patient details
@@ -1769,7 +1800,7 @@ function BookTokenContent() {
 
                   {/* Step 4.2: Myself / Others Appears After Valid Mobile Number */}
                   {!isPhoneReady ? (
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-3 text-xs text-slate-500">
+                    <div className="rounded-xl border border-slate-200/80 bg-[#F4F7FA] px-4 py-3 text-xs text-slate-500">
                       Enter a valid mobile number above to select <strong>Myself</strong> or <strong>Others</strong>.
                     </div>
                   ) : (
@@ -1779,7 +1810,7 @@ function BookTokenContent() {
                         <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
                           Booking for
                         </label>
-                        <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1">
+                        <div className="grid grid-cols-2 rounded-xl bg-[#E9EFF4] p-1 border border-slate-200/70">
                           <button
                             type="button"
                             onClick={() => handleSwitchBookingFor('self')}
@@ -2005,8 +2036,8 @@ function BookTokenContent() {
           </div>
 
           {/* Right Sticky Booking Summary Rail */}
-          <aside className="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+          <aside className="lg:col-span-4 xl:col-span-3 lg:sticky lg:top-24 space-y-4">
+            <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm shadow-slate-900/[0.04] ring-1 ring-slate-900/[0.02] space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h2 className="text-sm font-bold text-slate-900">
                   Booking Summary
@@ -2020,7 +2051,9 @@ function BookTokenContent() {
                   <div className="min-w-0">
                     <p className="text-xs text-slate-500">Clinic</p>
                     <p className="font-semibold text-slate-900 truncate">
-                      {selectedClinic ? selectedClinic.name : 'Not selected yet'}
+                      {selectedClinic
+                        ? formatSmartTitleCase(selectedClinic.name) || selectedClinic.name
+                        : 'Not selected yet'}
                     </p>
                   </div>
                 </div>
@@ -2031,12 +2064,12 @@ function BookTokenContent() {
                     <p className="text-xs text-slate-500">Doctor</p>
                     <p className="font-semibold text-slate-900 truncate">
                       {selectedDoctor
-                        ? `Dr. ${selectedDoctor.full_name}`
+                        ? formatDoctorDisplayName(selectedDoctor.full_name)
                         : 'Not selected yet'}
                     </p>
                     {selectedDoctor?.specialization && (
-                      <p className="text-xs text-slate-500">
-                        {selectedDoctor.specialization}
+                      <p className="text-xs text-slate-500 truncate">
+                        {formatSmartTitleCase(selectedDoctor.specialization)}
                       </p>
                     )}
                   </div>
@@ -2052,8 +2085,9 @@ function BookTokenContent() {
                           {formatDateFull(selectedSlot.sessionDate.date)}
                         </p>
                         <p className="text-xs text-slate-600">
-                          {selectedSlot.session.name} ·{' '}
-                          {formatTime12h(selectedSlot.session.start_time)}–
+                          {formatSmartTitleCase(selectedSlot.session.name) ||
+                            selectedSlot.session.name}{' '}
+                          · {formatTime12h(selectedSlot.session.start_time)}–
                           {formatTime12h(selectedSlot.session.end_time)}
                         </p>
                       </>
@@ -2105,7 +2139,7 @@ function BookTokenContent() {
               <div className="border-t border-slate-100 pt-3 space-y-2 text-xs text-slate-500">
                 <p className="flex items-center gap-2">
                   <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                  Atomic token allocation with zero double-booking
+                  Instant token assignment with zero double-booking
                 </p>
                 <p className="flex items-center gap-2">
                   <Users className="h-3.5 w-3.5 text-teal-600 shrink-0" />
@@ -2122,11 +2156,11 @@ function BookTokenContent() {
 
 export default function BookTokenPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
+    <div className="min-h-screen flex flex-col bg-[#EEF2F6]">
       <PublicNavbar />
       <Suspense
         fallback={
-          <main className="flex-1 mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
+          <main className="flex-1 mx-auto w-full max-w-[1440px] px-4 py-10 sm:px-6 lg:px-8 xl:px-10">
             <div className="h-40 animate-pulse rounded-2xl border border-slate-200 bg-white" />
           </main>
         }

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -32,40 +32,49 @@ export function SuperAdminShell({
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const hydratedInitialUserRef = useRef(false);
+  const loggingOutRef = useRef(false);
 
-  const activeUser = currentUser ?? initialUser;
+  const activeUser = loggingOut ? initialUser : currentUser ?? initialUser;
 
   useEffect(() => {
-    if (!initialUser || currentUser) return;
+    if (loggingOutRef.current || !initialUser || hydratedInitialUserRef.current) {
+      return;
+    }
     const timer = window.setTimeout(() => {
-      loginUser(initialUser);
+      if (loggingOutRef.current || hydratedInitialUserRef.current) return;
+      hydratedInitialUserRef.current = true;
+      if (!currentUser) {
+        loginUser(initialUser);
+      }
     }, 0);
     return () => window.clearTimeout(timer);
   }, [initialUser, currentUser, loginUser]);
 
   const handleLogout = async () => {
-    if (loggingOut) return;
+    if (loggingOutRef.current || loggingOut) return;
+    loggingOutRef.current = true;
     setLoggingOut(true);
+    setSidebarOpen(false);
+    logoutUser();
     try {
       await dataService.signOut();
-      logoutUser();
-      showToast({
-        variant: 'info',
-        title: 'Signed Out',
-        description: 'Super Admin session ended.',
-      });
-      router.replace('/login');
-      if (typeof window !== 'undefined') {
-        window.setTimeout(() => {
-          if (window.location.pathname !== '/login') {
-            window.location.replace('/login');
-          }
-        }, 1500);
-      }
     } catch {
-      if (typeof window !== 'undefined') {
-        window.location.replace('/login');
-      }
+      // Proceed to login even if remote revocation fails
+    }
+    logoutUser();
+    showToast({
+      variant: 'info',
+      title: 'Signed Out',
+      description: 'Super Admin session ended.',
+    });
+    router.replace('/login');
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        if (window.location.pathname !== '/login') {
+          window.location.replace('/login');
+        }
+      }, 600);
     }
   };
 
