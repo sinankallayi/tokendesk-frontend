@@ -6,7 +6,6 @@ import {
   getBrowserAuthHeaders,
   getSupabaseClient,
   isSigningOutNow,
-  isSupabaseConfigured,
   markSigningOut,
   setCachedBrowserAccessToken,
   setOtpVerifyInFlight,
@@ -16,8 +15,7 @@ import { normalizeMobileNumber } from '@/lib/auth/phone';
 import { claimApprovedGuestApplicationRequest } from '@/lib/clinics/clinic-approval';
 import { isDashboardRole, type Profile } from '@/types/database';
 
-const useMockMode =
-  !isSupabaseConfigured || process.env.NEXT_PUBLIC_USE_MOCK_DATA === 'true';
+const useMockMode = process.env.NEXT_PUBLIC_USE_MOCK_DATA === 'true';
 
 export interface ClinicOnboardingSessionCheck {
   status: 'authenticated' | 'unauthenticated' | 'error';

@@ -91,58 +91,11 @@ function formatTokenNumber(tokenNumber: number | null | undefined): string {
   return `#${String(tokenNumber).padStart(3, '0')}`;
 }
 
-const FALLBACK_PREVIEW_DOCTORS = [
-  {
-    id: 'preview-cardio',
-    label: 'Dr. Ananya Sharma · Cardiology',
-    room: 'Room 104',
-    nowServing: 'A-011',
-    nowServingSub: 'R******** K*******',
-    nextToken: 'A-015',
-    waitingCount: 4,
-    estWaitMins: 48,
-    sessionTime: '9:00 AM',
-    rows: [
-      { id: 'r1', tokenLabel: 'A-012', patientLabel: 'N****** H****', estTime: '11:12 AM' },
-      { id: 'r2', tokenLabel: 'A-013', patientLabel: 'D***** V****', estTime: '11:24 AM' },
-      { id: 'r3', tokenLabel: 'A-014', patientLabel: 'M**** S**********', estTime: '11:36 AM' },
-    ],
-  },
-  {
-    id: 'preview-gen',
-    label: 'Dr. Vikram Nair · General Medicine',
-    room: 'Room 101',
-    nowServing: 'B-007',
-    nowServingSub: 'S******** J****',
-    nextToken: 'B-010',
-    waitingCount: 2,
-    estWaitMins: 20,
-    sessionTime: '8:30 AM',
-    rows: [
-      { id: 'r4', tokenLabel: 'B-008', patientLabel: 'L****** N********', estTime: '9:50 AM' },
-      { id: 'r5', tokenLabel: 'B-009', patientLabel: 'V**** K*****', estTime: '10:00 AM' },
-    ],
-  },
-  {
-    id: 'preview-ortho',
-    label: 'Dr. Arjun Deshmukh · Orthopedics',
-    room: 'Room 108',
-    nowServing: 'D-003',
-    nowServingSub: 'P****** G****',
-    nextToken: 'D-005',
-    waitingCount: 1,
-    estWaitMins: 15,
-    sessionTime: '9:30 AM',
-    rows: [
-      { id: 'r6', tokenLabel: 'D-004', patientLabel: 'S***** B***', estTime: '10:30 AM' },
-    ],
-  },
-];
-
 export function LiveQueueHeroWidget() {
   const { clinics, doctors, sessions, bookings } = useAppState();
   const isMockMode = dataService.isMockMode();
   const [directory, setDirectory] = useState<PublicBookingDirectory | null>(null);
+  const [directoryLoaded, setDirectoryLoaded] = useState<boolean>(isMockMode);
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>('');
   const [todayIso, setTodayIso] = useState<string>('');
 
@@ -161,10 +114,16 @@ export function LiveQueueHeroWidget() {
 
     fetchPublicBookingDirectory()
       .then((result) => {
-        if (active) setDirectory(result);
+        if (active) {
+          setDirectory(result);
+          setDirectoryLoaded(true);
+        }
       })
       .catch(() => {
-        if (active) setDirectory(null);
+        if (active) {
+          setDirectory(null);
+          setDirectoryLoaded(true);
+        }
       });
 
     return () => {
@@ -304,7 +263,7 @@ export function LiveQueueHeroWidget() {
     });
   }, [directory, todayIso]);
 
-  const preview: HeroPreviewData = useMemo(() => {
+  const preview: HeroPreviewData | null = useMemo(() => {
     // 1. Live mode with approved clinic directory in Supabase (across ALL approved clinics)
     if (!isMockMode && liveDoctorEntries.length > 0) {
       const activeEntry =
@@ -446,33 +405,8 @@ export function LiveQueueHeroWidget() {
       };
     }
 
-    // 3. Live mode before first clinic is approved: show interactive OPD preview
-    const activePreviewDoc =
-      FALLBACK_PREVIEW_DOCTORS.find((d) => d.id === selectedDoctorId) ??
-      FALLBACK_PREVIEW_DOCTORS[0];
-
-    return {
-      feedStatus: 'Live Preview',
-      clinicName: 'Apex Heart & Multi-Specialty Clinic',
-      locationLabel: `Bengaluru · ${activePreviewDoc.room}`,
-      fullBoardHref: '/status',
-      doctors: FALLBACK_PREVIEW_DOCTORS.map((d) => ({
-        id: d.id,
-        label: d.label,
-      })),
-      activeDoctorId: activePreviewDoc.id,
-      nowServingLabel: activePreviewDoc.nowServing,
-      nowServingSub: activePreviewDoc.nowServingSub,
-      nextTokenLabel: activePreviewDoc.nextToken,
-      waitingCount: activePreviewDoc.waitingCount,
-      estWaitMins: activePreviewDoc.estWaitMins,
-      sessionTimeLabel: activePreviewDoc.sessionTime,
-      upcomingRows: activePreviewDoc.rows,
-      bookHref: '/book',
-      bookButtonLabel: `Book Token ${activePreviewDoc.nextToken}`,
-      secondaryHref: '/status',
-      secondaryLabel: 'Track Queue',
-    };
+    // 3. Live mode when no approved clinics have open sessions yet
+    return null;
   }, [
     isMockMode,
     liveDoctorEntries,
@@ -482,6 +416,84 @@ export function LiveQueueHeroWidget() {
     sessions,
     bookings,
   ]);
+
+  if (!isMockMode && !directoryLoaded) {
+    return (
+      <div className="relative rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-xl shadow-slate-900/[0.08] ring-1 ring-slate-900/[0.03] space-y-4">
+        <div className="flex items-start justify-between gap-3 pb-4 border-b border-slate-100">
+          <div className="space-y-2 w-full">
+            <Badge variant="emerald" dot pulse>
+              Live OPD Feed
+            </Badge>
+            <div className="h-5 w-48 rounded-lg bg-slate-100 animate-pulse" />
+            <div className="h-3.5 w-32 rounded-lg bg-slate-100 animate-pulse" />
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <div className="h-8 w-36 rounded-xl bg-slate-100 animate-pulse" />
+          <div className="h-8 w-36 rounded-xl bg-slate-100 animate-pulse" />
+        </div>
+        <div className="rounded-2xl bg-slate-950 p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="space-y-2">
+              <div className="h-3 w-24 rounded bg-slate-800 animate-pulse" />
+              <div className="h-9 w-28 rounded-lg bg-slate-800 animate-pulse" />
+            </div>
+            <div className="space-y-2 text-right">
+              <div className="h-3 w-20 rounded bg-slate-800 animate-pulse" />
+              <div className="h-6 w-14 rounded bg-slate-800 animate-pulse ml-auto" />
+            </div>
+          </div>
+          <div className="h-4 w-full rounded bg-slate-900 animate-pulse" />
+        </div>
+        <div className="space-y-2">
+          <div className="h-10 w-full rounded-xl bg-slate-100 animate-pulse" />
+          <div className="h-10 w-full rounded-xl bg-slate-100 animate-pulse" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!preview) {
+    return (
+      <div className="relative rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xl shadow-slate-900/[0.08] ring-1 ring-slate-900/[0.03] space-y-4">
+        <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-100">
+          <div>
+            <Badge variant="teal">Live OPD Feed</Badge>
+            <h3 className="mt-2 text-base font-bold text-slate-900">
+              Real-Time Clinic Queue Board
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Verified clinic doctor sessions appear here automatically as soon
+              as consultation dates open.
+            </p>
+          </div>
+        </div>
+        <div className="rounded-2xl bg-slate-950 p-5 text-white space-y-2">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-teal-400 flex items-center gap-1.5">
+            <Radio className="h-3.5 w-3.5" />
+            Waiting for Active Session
+          </p>
+          <p className="text-sm text-slate-300 leading-relaxed">
+            No outpatient sessions are currently open for online tokens. Check
+            the live board or register your clinic to start issuing tokens.
+          </p>
+        </div>
+        <div className="pt-2 flex flex-col min-[380px]:flex-row gap-2.5">
+          <Link href="/book" className="flex-1">
+            <Button className="w-full" size="md">
+              Browse Clinics
+            </Button>
+          </Link>
+          <Link href="/status" className="min-[380px]:shrink-0">
+            <Button variant="outline" size="md" className="w-full min-[380px]:w-auto">
+              Live Queue
+            </Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="relative rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-xl shadow-slate-900/[0.08] ring-1 ring-slate-900/[0.03]">

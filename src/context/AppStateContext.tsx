@@ -181,9 +181,7 @@ function sortSessionDates(dates: SessionDate[]): SessionDate[] {
 export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const isMockMode = dataService.isMockMode();
   const teamClinicIdRef = useRef<string>('');
-  const currentUserRef = useRef<Profile | null>(
-    isMockMode ? INITIAL_ADMIN_PROFILE : null
-  );
+  const currentUserRef = useRef<Profile | null>(null);
 
   const [clinics, setClinics] = useState<Clinic[]>(isMockMode ? INITIAL_CLINICS : []);
   const [doctors, setDoctors] = useState<Doctor[]>(isMockMode ? INITIAL_DOCTORS : []);
@@ -199,9 +197,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [activeClinicId, setActiveClinicIdState] = useState<string>(
     isMockMode ? INITIAL_CLINICS[0].id : ''
   );
-  const [currentUser, setCurrentUser] = useState<Profile | null>(
-    isMockMode ? INITIAL_ADMIN_PROFILE : null
-  );
+  const [currentUser, setCurrentUser] = useState<Profile | null>(null);
   const [isHydrated, setIsHydrated] = useState(false);
   const [teamLoading, setTeamLoading] = useState(false);
   const [teamError, setTeamError] = useState<string | null>(null);

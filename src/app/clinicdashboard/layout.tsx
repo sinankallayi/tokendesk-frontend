@@ -16,11 +16,13 @@ export const instant = false;
 async function DashboardAuthGate({ children }: { children: React.ReactNode }) {
   await io();
 
-  const useLiveAuth =
-    isSupabaseConfigured && process.env.NEXT_PUBLIC_USE_MOCK_DATA !== 'true';
-
-  if (!useLiveAuth) {
+  const isExplicitMock = process.env.NEXT_PUBLIC_USE_MOCK_DATA === 'true';
+  if (isExplicitMock) {
     return <DashboardShell>{children}</DashboardShell>;
+  }
+
+  if (!isSupabaseConfigured) {
+    redirect('/login?next=/clinicdashboard');
   }
 
   const supabase = await createServerSupabaseClient();

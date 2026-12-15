@@ -501,3 +501,41 @@ test('post-OTP portal transition bypasses login flicker, suppresses duplicate pr
   );
   assert.match(appStateSource, /isOtpVerifyInFlight\(\)/);
 });
+
+test('production builds never auto-enable mock mode or pre-authenticate INITIAL_ADMIN_PROFILE on first visit', () => {
+  const dataServiceSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'lib', 'services', 'dataService.ts'),
+    'utf8'
+  );
+  assert.doesNotMatch(
+    dataServiceSource,
+    /!isSupabaseConfigured\s*\|\|\s*process\.env\.NEXT_PUBLIC_USE_MOCK_DATA/
+  );
+  assert.match(
+    dataServiceSource,
+    /const useMockMode = process\.env\.NEXT_PUBLIC_USE_MOCK_DATA === 'true';/
+  );
+
+  const appStateSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'context', 'AppStateContext.tsx'),
+    'utf8'
+  );
+  assert.doesNotMatch(
+    appStateSource,
+    /useState<Profile \| null>\(\s*isMockMode \? INITIAL_ADMIN_PROFILE : null\s*\)/
+  );
+  assert.match(
+    appStateSource,
+    /const \[currentUser, setCurrentUser\] = useState<Profile \| null>\(null\);/
+  );
+
+  const configSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'lib', 'supabase', 'config.ts'),
+    'utf8'
+  );
+  assert.match(configSource, /DEFAULT_PRODUCTION_SUPABASE_URL/);
+  assert.equal(
+    /service_role|sb_secret_|SUPABASE_SERVICE_ROLE_KEY/i.test(configSource),
+    false
+  );
+});
