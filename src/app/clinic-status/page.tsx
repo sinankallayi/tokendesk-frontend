@@ -155,7 +155,10 @@ function ClinicStatusContent() {
 
   useEffect(() => {
     if (!isHydrated) return;
-    void loadApplications(false);
+    const timer = window.setTimeout(() => {
+      void loadApplications(false);
+    }, 0);
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isHydrated, currentUser?.id, currentUser?.role]);
 
@@ -170,20 +173,23 @@ function ClinicStatusContent() {
 
   useEffect(() => {
     if (!selectedClinic) return;
-    setClinicName(selectedClinic.clinic_name ?? '');
-    setPhoneNumber(selectedClinic.phone_number ?? '');
-    setAdminFullName(selectedClinic.owner?.full_name ?? '');
-    setAdminMobileNumber(
-      selectedClinic.admin_mobile_number ?? selectedClinic.phone_number ?? ''
-    );
-    setEmail(selectedClinic.email ?? '');
-    setAddress(selectedClinic.address ?? '');
-    setCity(selectedClinic.city ?? '');
-    setStateName(selectedClinic.state ?? '');
-    setResubmitError(null);
-    setOtpSent(false);
-    setOtpCode('');
-    setOtpError(null);
+    const timer = window.setTimeout(() => {
+      setClinicName(selectedClinic.clinic_name ?? '');
+      setPhoneNumber(selectedClinic.phone_number ?? '');
+      setAdminFullName(selectedClinic.owner?.full_name ?? '');
+      setAdminMobileNumber(
+        selectedClinic.admin_mobile_number ?? selectedClinic.phone_number ?? ''
+      );
+      setEmail(selectedClinic.email ?? '');
+      setAddress(selectedClinic.address ?? '');
+      setCity(selectedClinic.city ?? '');
+      setStateName(selectedClinic.state ?? '');
+      setResubmitError(null);
+      setOtpSent(false);
+      setOtpCode('');
+      setOtpError(null);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [selectedClinic]);
 
   const handleSendActivationOtp = async () => {

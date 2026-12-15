@@ -67,8 +67,10 @@ export default function MyBookingsPage() {
   useEffect(() => {
     const supabase = getSupabaseClient();
     if (!supabase) {
-      setAuthChecking(false);
-      return;
+      const timer = window.setTimeout(() => {
+        setAuthChecking(false);
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
 
     let active = true;
@@ -97,7 +99,10 @@ export default function MyBookingsPage() {
 
   useEffect(() => {
     if (authChecking || !userId) return;
-    void load();
+    const timer = window.setTimeout(() => {
+      void load();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [authChecking, userId, load]);
 
   const handleCancel = async (booking: PatientBookingSummary) => {
