@@ -247,12 +247,13 @@ function WalkInFormInner({
         </Select>
 
         {effectiveSessionId && sessionDateOptions.length === 0 && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 flex items-center justify-between gap-2 text-xs text-amber-900">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900">
             <span>This session has no bookable date enabled yet.</span>
             <Button
               type="button"
               size="sm"
               variant="secondary"
+              className="w-full sm:w-auto"
               isLoading={enablingToday}
               onClick={() => void handleEnableToday()}
               leftIcon={<CalendarPlus className="h-3.5 w-3.5" />}
@@ -290,12 +291,18 @@ function WalkInFormInner({
         <option value="Other">Other</option>
       </Select>
 
-      <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
-        <Button variant="outline" onClick={onClose} disabled={saving}>
+      <div className="flex flex-col-reverse min-[400px]:flex-row items-stretch min-[400px]:items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+        <Button
+          variant="outline"
+          className="w-full min-[400px]:w-auto"
+          onClick={onClose}
+          disabled={saving}
+        >
           Cancel
         </Button>
         <Button
           type="submit"
+          className="w-full min-[400px]:w-auto"
           leftIcon={<TicketCheck className="h-4 w-4" />}
           disabled={sessionDateOptions.length === 0}
           isLoading={saving}

@@ -81,7 +81,7 @@ export function OtpInput({
   };
 
   return (
-    <div className="grid grid-cols-6 gap-2 sm:gap-3">
+    <div className="grid grid-cols-6 gap-1.5 min-[380px]:gap-2 sm:gap-3">
       {digits.map((digit, idx) => (
         <input
           key={idx}
@@ -99,7 +99,7 @@ export function OtpInput({
           onPaste={handlePaste}
           aria-label={`OTP digit ${idx + 1}`}
           className={cn(
-            'font-mono-token h-12 sm:h-14 w-full rounded-xl border bg-white text-center text-xl font-bold text-slate-900 transition-all focus:outline-none focus:ring-2',
+            'font-mono-token h-11 min-[380px]:h-12 sm:h-14 w-full rounded-xl border bg-white text-center text-lg min-[380px]:text-xl font-bold text-slate-900 transition-all focus:outline-none focus:ring-2',
             hasError
               ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
               : digit

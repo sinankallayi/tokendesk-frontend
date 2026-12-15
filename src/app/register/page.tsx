@@ -5,7 +5,7 @@ import { FormPanelSkeleton } from '@/components/ui/Skeleton';
 
 export default function RegisterPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
+    <div className="min-h-screen flex flex-col bg-[#EEF2F6]">
       <PublicNavbar />
       <Suspense
         fallback={<div className="flex flex-1 items-center justify-center p-6"><FormPanelSkeleton /></div>}

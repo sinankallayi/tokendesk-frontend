@@ -44,7 +44,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="fixed top-4 right-4 z-[70] flex flex-col gap-2.5 w-[calc(100vw-2rem)] max-w-sm pointer-events-none"
+        className="fixed top-3 left-3 right-3 sm:left-auto sm:top-4 sm:right-4 z-[70] flex flex-col gap-2.5 sm:w-full sm:max-w-sm pointer-events-none"
       >
         {toasts.map((toast) => {
           const Icon =

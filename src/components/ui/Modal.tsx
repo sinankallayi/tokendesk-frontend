@@ -49,20 +49,20 @@ export function Modal({
       />
       <div
         className={cn(
-          'relative z-10 w-full bg-white rounded-t-3xl sm:rounded-2xl border border-slate-200 shadow-2xl max-h-[92vh] flex flex-col animate-fade-in-up',
+          'relative z-10 w-full bg-white rounded-t-3xl sm:rounded-2xl border border-slate-200 shadow-2xl max-h-[90dvh] sm:max-h-[88dvh] flex flex-col animate-fade-in-up',
           maxWidthClass
         )}
       >
-        <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-slate-100 shrink-0">
-          <div>
+        <div className="flex items-start justify-between gap-3 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-100 shrink-0">
+          <div className="min-w-0">
             <h2
               id="modal-title"
-              className="text-lg font-bold text-slate-900 tracking-tight"
+              className="text-base sm:text-lg font-bold text-slate-900 tracking-tight break-words"
             >
               {title}
             </h2>
             {description && (
-              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+              <p className="text-xs sm:text-sm text-slate-500 mt-0.5 break-words">
                 {description}
               </p>
             )}
@@ -70,13 +70,15 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors cursor-pointer"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors cursor-pointer shrink-0"
             aria-label="Close modal"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="overflow-y-auto px-5 py-4">{children}</div>
+        <div className="overflow-y-auto overscroll-contain px-4 sm:px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4">
+          {children}
+        </div>
       </div>
     </div>
   );

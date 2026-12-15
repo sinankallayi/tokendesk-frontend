@@ -128,7 +128,7 @@ export default function MyBookingsPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
+    <div className="min-h-screen flex flex-col bg-[#EEF2F6]">
       <PublicNavbar />
 
       <main className="flex-1 mx-auto max-w-6xl w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-12 space-y-6">
@@ -146,18 +146,19 @@ export default function MyBookingsPage() {
           </div>
 
           {userId && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="w-full sm:w-auto grid grid-cols-1 min-[380px]:grid-cols-2 sm:flex items-center gap-2">
               <Button
                 variant="outline"
                 size="sm"
+                className="w-full sm:w-auto"
                 onClick={() => void load()}
                 disabled={loading}
                 leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
               >
                 Refresh
               </Button>
-              <Link href="/book">
-                <Button size="sm" leftIcon={<CalendarPlus className="h-3.5 w-3.5" />}>
+              <Link href="/book" className="w-full sm:w-auto">
+                <Button size="sm" className="w-full sm:w-auto" leftIcon={<CalendarPlus className="h-3.5 w-3.5" />}>
                   Book Doctor Token
                 </Button>
               </Link>
@@ -296,9 +297,9 @@ export default function MyBookingsPage() {
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          <Link href={`/status?booking=${b.booking_id}`}>
-                            <Button size="sm" leftIcon={<Activity className="h-3.5 w-3.5" />}>
+                        <div className="w-full md:w-auto flex flex-wrap items-center gap-2 shrink-0">
+                          <Link href={`/status?booking=${b.booking_id}`} className="flex-1 md:flex-initial">
+                            <Button size="sm" className="w-full md:w-auto" leftIcon={<Activity className="h-3.5 w-3.5" />}>
                               Track Queue
                             </Button>
                           </Link>
@@ -309,7 +310,7 @@ export default function MyBookingsPage() {
                               isLoading={cancellingId === b.booking_id}
                               onClick={() => void handleCancel(b)}
                               leftIcon={<XCircle className="h-3.5 w-3.5 text-rose-600" />}
-                              className="text-rose-600 border-rose-200 hover:bg-rose-50"
+                              className="flex-1 md:flex-initial text-rose-600 border-rose-200 hover:bg-rose-50"
                             >
                               Cancel
                             </Button>

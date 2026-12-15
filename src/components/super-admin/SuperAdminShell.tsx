@@ -115,7 +115,7 @@ export function SuperAdminShell({
         </div>
       </div>
 
-      <div className="p-3 border-t border-slate-800/80 space-y-2">
+      <div className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-800/80 space-y-2 shrink-0">
         {activeUser && (
           <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-900/90 px-3 py-2">
             <div className="min-w-0">
@@ -148,7 +148,7 @@ export function SuperAdminShell({
   return (
     <div className="min-h-screen flex bg-[#F8FAFC] text-slate-900">
       <aside className="hidden lg:block w-72 shrink-0 border-r border-slate-200 bg-slate-950">
-        <div className="sticky top-0 h-screen">{sidebarContent}</div>
+        <div className="sticky top-0 h-dvh">{sidebarContent}</div>
       </aside>
 
       {sidebarOpen && (
@@ -157,19 +157,19 @@ export function SuperAdminShell({
             className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
             onClick={() => setSidebarOpen(false)}
           />
-          <aside className="relative z-10 w-72 max-w-[85vw] h-full shadow-2xl">
+          <aside className="relative z-10 w-72 max-w-[85vw] h-dvh shadow-2xl">
             {sidebarContent}
           </aside>
         </div>
       )}
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-slate-200/80 bg-white/90 backdrop-blur-md px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 sm:gap-4 border-b border-slate-200/80 bg-white/90 backdrop-blur-md px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-1 items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 cursor-pointer"
+              className="lg:hidden rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 cursor-pointer shrink-0"
               aria-label="Open menu"
             >
               <Menu className="h-5 w-5" />
@@ -179,7 +179,9 @@ export function SuperAdminShell({
                 <h2 className="truncate text-sm sm:text-base font-bold text-slate-900">
                   TokenDesk Super Admin
                 </h2>
-                <Badge variant="emerald">Protected Role</Badge>
+                <Badge variant="emerald" className="hidden sm:inline-flex shrink-0">
+                  Protected Role
+                </Badge>
               </div>
               <p className="hidden sm:block truncate text-xs text-slate-500">
                 Server-verified platform governance &amp; clinic onboarding review

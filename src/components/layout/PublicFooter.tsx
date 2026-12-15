@@ -20,7 +20,7 @@ export function PublicFooter() {
 
   return (
     <footer className="border-t border-slate-200 bg-white">
-      <div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8 py-12">
+      <div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8 py-9 sm:py-12">
         <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-3">
             <BrandMark />
@@ -140,7 +140,7 @@ export function PublicFooter() {
           </div>
         </div>
 
-        <div className="mt-10 pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+        <div className="mt-8 sm:mt-10 pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-center sm:text-left text-xs text-slate-500">
           <p>© 2026 TokenDesk Medical SaaS. All rights reserved.</p>
           <p>Privacy-First Patient Queues · Live OPD Tracking</p>
         </div>

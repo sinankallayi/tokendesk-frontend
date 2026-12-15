@@ -271,7 +271,7 @@ function SessionFormInner({
         <span className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
           Operating Days <span className="text-rose-500">*</span>
         </span>
-        <div className="grid grid-cols-7 gap-1.5">
+        <div className="grid grid-cols-4 min-[400px]:grid-cols-7 gap-1.5">
           {DAYS_OF_WEEK.map((day) => {
             const selected = daysOfWeek.includes(day.value);
             return (
@@ -292,7 +292,7 @@ function SessionFormInner({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-4 gap-3">
         <Input
           label="Start Time"
           type="time"
@@ -403,12 +403,17 @@ function SessionFormInner({
         />
       </label>
 
-      <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
-        <Button variant="outline" onClick={onClose}>
+      <div className="flex flex-col-reverse min-[400px]:flex-row items-stretch min-[400px]:items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+        <Button
+          variant="outline"
+          className="w-full min-[400px]:w-auto"
+          onClick={onClose}
+        >
           Cancel
         </Button>
         <Button
           type="submit"
+          className="w-full min-[400px]:w-auto"
           leftIcon={<CalendarClock className="h-4 w-4" />}
         >
           {editingSession ? 'Save Session' : 'Create Session'}

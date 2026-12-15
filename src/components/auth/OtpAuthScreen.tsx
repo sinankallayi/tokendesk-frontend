@@ -421,7 +421,7 @@ export function OtpAuthScreen() {
                 Send 6-Digit OTP
               </Button>
 
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+              <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                 <span>New clinic on TokenDesk?</span>
                 <Link
                   href={REGISTER_CLINIC_PATH}

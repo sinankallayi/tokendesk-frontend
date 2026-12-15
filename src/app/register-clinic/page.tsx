@@ -18,7 +18,7 @@ async function RegisterClinicWithSession() {
 
 export default function RegisterClinicPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
+    <div className="min-h-screen flex flex-col bg-[#EEF2F6]">
       <Suspense
         fallback={
           <>

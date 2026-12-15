@@ -123,7 +123,7 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
+    <div className="min-h-screen flex flex-col bg-[#EEF2F6]">
       <PublicNavbar />
 
       <main className="flex-1 mx-auto max-w-3xl w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-12 space-y-6">
@@ -206,22 +206,27 @@ export default function ProfilePage() {
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Enter your full name"
                 />
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
-                  <div className="flex flex-wrap gap-2">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100">
+                  <div className="flex flex-col min-[400px]:flex-row flex-wrap gap-2">
                     <Button
                       type="submit"
                       isLoading={saving}
+                      className="w-full min-[400px]:w-auto"
                       leftIcon={<CheckCircle2 className="h-4 w-4" />}
                     >
                       Save Name
                     </Button>
                     {isDashboardRole(profile.role) ? (
-                      <Link href="/clinicdashboard">
-                        <Button variant="outline">Back to Clinic Portal</Button>
+                      <Link href="/clinicdashboard" className="w-full min-[400px]:w-auto">
+                        <Button variant="outline" className="w-full min-[400px]:w-auto">
+                          Back to Clinic Portal
+                        </Button>
                       </Link>
                     ) : (
-                      <Link href="/status">
-                        <Button variant="outline">View My Queue</Button>
+                      <Link href="/status" className="w-full min-[400px]:w-auto">
+                        <Button variant="outline" className="w-full min-[400px]:w-auto">
+                          View My Queue
+                        </Button>
                       </Link>
                     )}
                   </div>
@@ -229,6 +234,7 @@ export default function ProfilePage() {
                   <Button
                     type="button"
                     variant="danger"
+                    className="w-full sm:w-auto"
                     isLoading={loggingOut}
                     onClick={handleLogout}
                     leftIcon={<LogOut className="h-4 w-4" />}

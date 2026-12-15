@@ -225,6 +225,7 @@ function SessionConfigContent() {
           leftIcon={<Plus className="h-4 w-4" />}
           onClick={handleOpenCreate}
           disabled={!activeDoctor || activeDoctorTemp}
+          className="w-full sm:w-auto"
         >
           Configure Session
         </Button>
@@ -252,7 +253,7 @@ function SessionConfigContent() {
         </Card>
       ) : (
         <>
-          <div className="flex gap-2.5 overflow-x-auto pb-1">
+          <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
             {clinicDoctors.map((doc, idx) => {
               const isSelected = doc.id === activeDoctor?.id;
               const count = sessions.filter((s) => s.doctor_id === doc.id).length;
@@ -295,7 +296,7 @@ function SessionConfigContent() {
           </div>
 
           {/* Weekly Day Filter */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
             <button
               type="button"
               onClick={() => setDayFilter('all')}
@@ -446,7 +447,7 @@ function SessionConfigContent() {
                       </div>
 
                       {/* Capacity Metrics */}
-                      <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 border border-slate-100 p-3 text-center">
+                      <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2 rounded-xl bg-slate-50 border border-slate-100 p-3 text-center">
                         <div>
                           <p className="font-mono-token text-xs font-bold text-slate-900">
                             {formatTokenCode(prefix, 1)}–
@@ -548,7 +549,7 @@ function SessionConfigContent() {
                               return (
                                 <li
                                   key={date.id}
-                                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-1.5 text-xs"
+                                  className="flex flex-col min-[440px]:flex-row min-[440px]:items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-xs"
                                 >
                                   <span className="font-semibold text-slate-800">
                                     {date.session_date}
@@ -599,7 +600,7 @@ function SessionConfigContent() {
                             })}
                           </ul>
                         )}
-                        <div className="flex items-center gap-2 pt-1">
+                        <div className="flex flex-col min-[380px]:flex-row items-stretch min-[380px]:items-center gap-2 pt-1">
                           <input
                             type="date"
                             aria-label={`New date for ${sess.session_name}`}
@@ -611,11 +612,12 @@ function SessionConfigContent() {
                                 [sess.id]: e.target.value,
                               }))
                             }
-                            className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 focus:border-teal-600 focus:outline-none disabled:opacity-50"
+                            className="h-10 sm:h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-base sm:text-xs font-medium text-slate-700 focus:border-teal-600 focus:outline-none disabled:opacity-50"
                           />
                           <Button
                             size="sm"
                             variant="outline"
+                            className="w-full min-[380px]:w-auto"
                             disabled={isTempSess || busyKey === `date-add-${sess.id}`}
                             onClick={() => void handleAddDate(sess)}
                           >

@@ -896,7 +896,7 @@ function BookTokenContent() {
           {/* Perforated Digital Token Pass */}
           <div className="overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-xl shadow-slate-900/[0.07]">
             {/* Top Clinic Banner */}
-            <div className="bg-gradient-to-r from-teal-700 via-teal-600 to-emerald-600 px-6 py-5 text-white">
+            <div className="bg-gradient-to-r from-teal-700 via-teal-600 to-emerald-600 px-4 sm:px-6 py-4 sm:py-5 text-white">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-xs font-semibold uppercase tracking-wider text-teal-100">
@@ -1025,7 +1025,7 @@ function BookTokenContent() {
                   </Button>
                   <Link
                     href={`/status?booking=${encodeURIComponent(latestPass.bookingId)}`}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                    className="w-full min-[480px]:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
                   >
                     <Activity className="h-4 w-4 text-teal-600" />
                     Track Live Queue
@@ -1034,6 +1034,7 @@ function BookTokenContent() {
                     type="button"
                     variant="ghost"
                     size="md"
+                    className="w-full min-[480px]:w-auto"
                     onClick={handleStartOver}
                   >
                     New Booking
@@ -1536,7 +1537,7 @@ function BookTokenContent() {
                         </button>
                       </div>
 
-                      <div className="flex gap-2.5 overflow-x-auto pb-2">
+                      <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-2">
                         {dateGroups.map((group) => {
                           const parts = formatDateStripParts(
                             group.date,

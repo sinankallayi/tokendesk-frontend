@@ -300,6 +300,7 @@ export function SuperAdminDashboardClient() {
         <Button
           variant="secondary"
           size="sm"
+          className="w-full sm:w-auto"
           onClick={() => void loadApprovals(clinics.length > 0)}
           isLoading={isLoading || isRefreshing}
           leftIcon={<RefreshCw className="h-4 w-4" />}
@@ -309,7 +310,7 @@ export function SuperAdminDashboardClient() {
       </div>
 
       {/* Status Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
           <p className="text-xs font-bold uppercase tracking-wider text-amber-800">
             Pending Review
@@ -338,7 +339,7 @@ export function SuperAdminDashboardClient() {
 
       {/* Filters & Search */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
+        <div className="flex overflow-x-auto no-scrollbar sm:flex-wrap gap-2 pb-1 sm:pb-0">
           {FILTER_TABS.map((tab) => {
             const active = filterStatus === tab.value;
             const tabCount = counts[tab.value];
@@ -347,7 +348,7 @@ export function SuperAdminDashboardClient() {
                 key={tab.value}
                 type="button"
                 onClick={() => setFilterStatus(tab.value)}
-                className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
+                className={`shrink-0 inline-flex items-center gap-2 rounded-xl border px-3.5 sm:px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
                   active
                     ? 'border-teal-600 bg-teal-600 text-white shadow-xs'
                     : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
@@ -435,6 +436,7 @@ export function SuperAdminDashboardClient() {
                   <Button
                     variant="outline"
                     size="sm"
+                    className="w-full sm:w-auto"
                     onClick={() => setSelectedApplication(clinic)}
                     leftIcon={<Eye className="h-4 w-4" />}
                   >
@@ -504,10 +506,11 @@ export function SuperAdminDashboardClient() {
                         }
                       />
                     </div>
-                    <div className="flex flex-wrap gap-2.5 shrink-0">
+                    <div className="flex flex-col min-[420px]:flex-row gap-2.5 shrink-0 w-full lg:w-auto">
                       <Button
                         variant="outline"
                         size="md"
+                        className="w-full min-[420px]:w-auto"
                         isLoading={isBusy}
                         onClick={() => void handleReject(clinic)}
                         leftIcon={<XCircle className="h-4 w-4 text-rose-600" />}
@@ -517,6 +520,7 @@ export function SuperAdminDashboardClient() {
                       <Button
                         variant="primary"
                         size="md"
+                        className="w-full min-[420px]:w-auto"
                         isLoading={isBusy}
                         onClick={() => void handleApprove(clinic)}
                         leftIcon={<CheckCircle2 className="h-4 w-4" />}
@@ -765,9 +769,9 @@ export function SuperAdminDashboardClient() {
             <strong>{clinicToDelete.clinic_name}</strong> will be deactivated and archived. Doctors, sessions, bookings, patient records, and the application history will be retained. This action is recorded in the admin audit log.
           </div>
           <Input label={`Type “${clinicToDelete.clinic_name}” to confirm`} value={deleteConfirmation} onChange={(e) => setDeleteConfirmation(e.target.value)} autoComplete="off" />
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => { setClinicToDelete(null); setDeleteConfirmation(''); }} disabled={busyClinicId === clinicToDelete.id}>Cancel</Button>
-            <Button variant="danger" isLoading={busyClinicId === clinicToDelete.id} disabled={deleteConfirmation.trim().toLowerCase() !== clinicToDelete.clinic_name.trim().toLowerCase()} onClick={() => void handleArchive()} leftIcon={<Trash2 className="h-4 w-4" />}>Confirm Delete</Button>
+          <div className="flex flex-col-reverse min-[400px]:flex-row justify-end gap-2">
+            <Button variant="outline" className="w-full min-[400px]:w-auto" onClick={() => { setClinicToDelete(null); setDeleteConfirmation(''); }} disabled={busyClinicId === clinicToDelete.id}>Cancel</Button>
+            <Button variant="danger" className="w-full min-[400px]:w-auto" isLoading={busyClinicId === clinicToDelete.id} disabled={deleteConfirmation.trim().toLowerCase() !== clinicToDelete.clinic_name.trim().toLowerCase()} onClick={() => void handleArchive()} leftIcon={<Trash2 className="h-4 w-4" />}>Confirm Delete</Button>
           </div>
         </div>}
       </Modal>

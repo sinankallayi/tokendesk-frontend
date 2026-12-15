@@ -462,7 +462,7 @@ function ClinicStatusContent() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
+    <div className="min-h-screen flex flex-col bg-[#EEF2F6]">
       <PublicNavbar />
 
       <main className="flex-1 mx-auto max-w-4xl w-full px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-6">
@@ -481,6 +481,7 @@ function ClinicStatusContent() {
             <Button
               variant="secondary"
               size="sm"
+              className="w-full sm:w-auto"
               onClick={() => void loadApplications(true)}
               isLoading={isRefreshing}
               leftIcon={<RefreshCw className="h-4 w-4" />}

@@ -1121,7 +1121,7 @@ function PatientStatusContent() {
                 setViewMode('board');
                 setQueueError(null);
               }}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2 sm:px-3.5 py-2 text-[11px] min-[375px]:text-xs sm:text-sm font-semibold whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === 'boards'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -1140,7 +1140,7 @@ function PatientStatusContent() {
                   setViewMode('personal');
                 }
               }}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2 sm:px-3.5 py-2 text-[11px] min-[375px]:text-xs sm:text-sm font-semibold whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === 'track'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -1169,7 +1169,7 @@ function PatientStatusContent() {
                   value={searchFilterQuery}
                   onChange={(e) => setSearchFilterQuery(e.target.value)}
                   placeholder="Search clinic, city, doctor, or specialty..."
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-8 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none"
+                  className="h-11 sm:h-10 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-8 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none"
                 />
                 {searchFilterQuery && (
                   <button
@@ -1191,7 +1191,7 @@ function PatientStatusContent() {
                   setClinicFilterId(e.target.value);
                   setViewMode('board');
                 }}
-                className="h-10 w-full lg:w-auto rounded-xl border border-slate-200 bg-white px-3 text-xs sm:text-sm font-semibold text-slate-700 focus:border-teal-600 focus:outline-none lg:max-w-[280px]"
+                className="h-11 sm:h-10 w-full lg:w-auto rounded-xl border border-slate-200 bg-white px-3 text-base sm:text-sm font-semibold text-slate-700 focus:border-teal-600 focus:outline-none lg:max-w-[280px]"
               >
                 <option value="ALL">All Clinics ({clinicOptions.length})</option>
                 {clinicOptions.map((c) => (
@@ -1208,7 +1208,7 @@ function PatientStatusContent() {
                   aria-label="Filter by specialty"
                   value={specialtyFilter}
                   onChange={(e) => setSpecialtyFilter(e.target.value)}
-                  className="h-10 w-full lg:w-auto rounded-xl border border-slate-200 bg-white px-3 text-xs sm:text-sm font-semibold text-slate-700 focus:border-teal-600 focus:outline-none lg:max-w-[240px]"
+                  className="h-11 sm:h-10 w-full lg:w-auto rounded-xl border border-slate-200 bg-white px-3 text-base sm:text-sm font-semibold text-slate-700 focus:border-teal-600 focus:outline-none lg:max-w-[240px]"
                 >
                   <option value="ALL">All Specialties</option>
                   {availableSpecialties.map((spec) => (

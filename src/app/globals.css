@@ -93,6 +93,19 @@
   background-size: 24px 24px;
 }
 
+/* Hide horizontal scrollbar on touch pill/tab strips while preserving swipe */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.pb-safe {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
 /* Custom scrollbar for sleek tables & drawers */
 ::-webkit-scrollbar {
   width: 7px;

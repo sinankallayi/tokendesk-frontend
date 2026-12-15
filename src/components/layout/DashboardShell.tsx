@@ -523,7 +523,7 @@ export function DashboardShell({
       <div
         className={cn(
           'border-t border-slate-800/80 space-y-2.5 shrink-0',
-          isCollapsed ? 'p-2.5' : 'p-3.5'
+          isCollapsed ? 'p-2.5' : 'p-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]'
         )}
       >
         {isMockMode && (
@@ -601,7 +601,7 @@ export function DashboardShell({
       <aside
         aria-label="Dashboard sidebar"
         className={cn(
-          'hidden lg:block shrink-0 fixed inset-y-0 left-0 z-30 transition-[width] duration-200 ease-out',
+          'hidden lg:block shrink-0 fixed inset-y-0 left-0 z-30 h-dvh transition-[width] duration-200 ease-out',
           desktopCollapsed ? 'w-[76px]' : 'w-68'
         )}
       >
@@ -646,7 +646,7 @@ export function DashboardShell({
         />
         <div
           className={cn(
-            'relative z-10 w-72 max-w-[85vw] h-full shadow-2xl transition-transform duration-200 ease-out',
+            'relative z-10 w-72 max-w-[85vw] h-dvh shadow-2xl transition-transform duration-200 ease-out',
             mobileDrawerOpen ? 'translate-x-0' : '-translate-x-full'
           )}
         >
@@ -662,7 +662,7 @@ export function DashboardShell({
         )}
       >
         <header className="sticky top-0 z-20 h-16 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex flex-1 items-center gap-2.5 sm:gap-3 min-w-0">
             {/* Mobile Drawer Trigger */}
             <button
               type="button"

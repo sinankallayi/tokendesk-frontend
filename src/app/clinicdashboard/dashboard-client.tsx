@@ -411,7 +411,7 @@ export default function ClinicAdminDashboardPage() {
       )}
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <Card>
           <CardContent className="p-4 sm:p-5">
             <div className="flex items-center justify-between">
@@ -520,7 +520,7 @@ export default function ClinicAdminDashboardPage() {
           ) : (
             <>
               {/* Doctor Selector Tabs */}
-              <div className="flex gap-2 overflow-x-auto pb-1">
+              <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
                 {clinicDoctors.map((doc, idx) => {
                   const isSelected = doc.id === activeDoctor?.id;
                   const docWait = bookings.filter((b) => {
@@ -810,13 +810,13 @@ export default function ClinicAdminDashboardPage() {
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Search token or patient..."
-                      className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:bg-white focus:outline-none"
+                      className="h-10 sm:h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-base sm:text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:bg-white focus:outline-none"
                     />
                   </div>
                 </CardHeader>
 
                 {/* Status Filter Pills */}
-                <div className="px-5 py-3 border-b border-slate-100 flex gap-1.5 overflow-x-auto">
+                <div className="px-4 sm:px-5 py-3 border-b border-slate-100 flex gap-1.5 overflow-x-auto no-scrollbar">
                   {(
                     [
                       { key: 'all', label: 'All' },
@@ -1041,15 +1041,27 @@ export default function ClinicAdminDashboardPage() {
                             </Button>
                           )}
                           {booking.booking_status === 'consulting' && (
-                            <Button
-                              size="sm"
-                              disabled={busy}
-                              onClick={() =>
-                                void handleStatusChange(booking, 'completed')
-                              }
-                            >
-                              Complete
-                            </Button>
+                            <>
+                              <Button
+                                size="sm"
+                                disabled={busy}
+                                onClick={() =>
+                                  void handleStatusChange(booking, 'completed')
+                                }
+                              >
+                                Complete
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() =>
+                                  void handleStatusChange(booking, 'skipped')
+                                }
+                              >
+                                Skip
+                              </Button>
+                            </>
                           )}
                           {booking.booking_status === 'skipped' && (
                             <Button
@@ -1061,6 +1073,18 @@ export default function ClinicAdminDashboardPage() {
                               }
                             >
                               Re-queue
+                            </Button>
+                          )}
+                          {(booking.booking_status === 'booked' ||
+                            booking.booking_status === 'waiting') && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={busy}
+                              className="text-rose-600 hover:bg-rose-50"
+                              onClick={() => void handleCancel(booking)}
+                            >
+                              Cancel
                             </Button>
                           )}
                         </div>

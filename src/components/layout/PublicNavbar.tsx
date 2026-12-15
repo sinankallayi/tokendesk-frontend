@@ -96,7 +96,7 @@ export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | n
 
           {navItems.length > 0 ? (
             <nav
-              className="hidden md:flex items-center justify-self-center gap-1"
+              className="hidden md:flex items-center justify-self-center gap-0.5 lg:gap-1"
               aria-label="Main navigation"
             >
               {navItems.map((item) => {
@@ -106,7 +106,7 @@ export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | n
                     key={item.id}
                     href={item.href}
                     className={cn(
-                      'px-3.5 py-2 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap',
+                      'px-2.5 lg:px-3.5 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-colors whitespace-nowrap',
                       active
                         ? 'bg-teal-50 text-teal-800'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
@@ -180,7 +180,7 @@ export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | n
                     Register Clinic
                   </Button>
                 </Link>
-                <Link href="/book">
+                <Link href="/book" className="hidden lg:inline-flex">
                   <Button size="sm">Book Token</Button>
                 </Link>
               </>
@@ -199,7 +199,7 @@ export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | n
       </div>
 
       {mobileOpen && (
-        <div className="md:hidden border-t border-slate-200 bg-white px-4 py-4 space-y-2 animate-fade-in-up">
+        <div className="md:hidden border-t border-slate-200 bg-white px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] max-h-[calc(100dvh-4rem)] overflow-y-auto shadow-xl space-y-2 animate-fade-in-up">
           {activeUser && !isClinicRole && (
             <div className="rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-3 mb-2 space-y-1">
               <div className="flex items-center justify-between gap-2">
