@@ -52,7 +52,7 @@ export function PublicFooter() {
                 </li>
                 <li>
                   <Link href="/status" className="hover:text-teal-700 transition-colors">
-                    {isPatient ? 'My Queue' : 'Live Queue'}
+                    My Queue
                   </Link>
                 </li>
                 {isPatient ? (

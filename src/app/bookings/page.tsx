@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import type { User } from '@supabase/supabase-js';
 import {
   Activity,
   AlertTriangle,
@@ -15,12 +16,24 @@ import {
   XCircle,
 } from 'lucide-react';
 import { getSupabaseClient } from '@/lib/supabase/client';
+import { dataService } from '@/lib/services/dataService';
+import { useAppState } from '@/context/AppStateContext';
+import {
+  confirmedPatientPhone,
+  createEmptyPatientHistory,
+  ensureAuthenticatedProfile,
+  isPatientAccountRole,
+  mergeGuestBookings,
+  syncGuestBrowserProfileData,
+  type PatientHistory,
+} from '@/lib/bookings/patient-history';
 import {
   ApiRequestError,
   cancelMyBookingRequest,
   fetchMyBookings,
   formatTokenNumber,
   LIVE_BOOKING_STATUS_META,
+  loadGuestBookingPassesLocal,
   selectActiveBookings,
   selectPastBookings,
   type PatientBookingSummary,
@@ -35,34 +48,10 @@ import { useToast } from '@/components/ui/ToastProvider';
 import { BookingListSkeleton } from '@/components/ui/Skeleton';
 
 export default function MyBookingsPage() {
-  const { showToast } = useToast();
+  const { currentUser, isHydrated, loginUser } = useAppState();
   const [authChecking, setAuthChecking] = useState(true);
-  const [userId, setUserId] = useState<string | null>(null);
-  const [bookings, setBookings] = useState<PatientBookingSummary[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [cancellingId, setCancellingId] = useState<string | null>(null);
-
-  const activeBookings = useMemo(() => selectActiveBookings(bookings), [bookings]);
-  const pastBookings = useMemo(() => selectPastBookings(bookings), [bookings]);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const list = await fetchMyBookings();
-      setBookings(list);
-    } catch (err) {
-      if (err instanceof ApiRequestError && err.status === 401) {
-        setUserId(null);
-        setBookings([]);
-        return;
-      }
-      setError(err instanceof Error ? err.message : 'Unable to load your bookings.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const [user, setUser] = useState<User | null>(null);
+  const [resolvedProfile, setResolvedProfile] = useState(currentUser);
 
   useEffect(() => {
     const supabase = getSupabaseClient();
@@ -74,39 +63,154 @@ export default function MyBookingsPage() {
     }
 
     let active = true;
-    void supabase.auth
-      .getUser()
-      .then(({ data: { user } }) => {
-        if (!active) return;
-        setUserId(user?.id ?? null);
-      })
-      .finally(() => {
-        if (active) setAuthChecking(false);
-      });
+    let revision = 0;
+    const checkUser = async () => {
+      const request = ++revision;
+      const { data } = await supabase.auth
+        .getUser()
+        .catch(() => ({ data: { user: null } }));
+      if (!active || request !== revision) return;
+      const loadedProfile = data.user
+        ? await ensureAuthenticatedProfile(data.user, currentUser)
+        : null;
+      if (!active || request !== revision) return;
+      setUser(data.user);
+      setResolvedProfile(loadedProfile);
+      if (loadedProfile && !currentUser) {
+        loginUser(loadedProfile);
+      }
+      setAuthChecking(false);
+    };
+    void checkUser();
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!active) return;
-      setUserId(session?.user?.id ?? null);
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') return;
+      if (!session) {
+        revision++;
+        setUser(null);
+        setResolvedProfile(null);
+        setAuthChecking(false);
+      } else if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+        revision++;
+        setUser((prev) => (prev?.id === session.user.id ? prev : null));
+        window.setTimeout(() => {
+          if (active) void checkUser();
+        }, 0);
+      }
     });
 
     return () => {
       active = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [currentUser, loginUser]);
+
+  const isMockMode = dataService.isMockMode();
+  const effectiveProfile = isMockMode
+    ? currentUser
+    : currentUser && user && currentUser.id === user.id
+      ? currentUser
+      : resolvedProfile;
+  const confirmedPhone = isMockMode
+    ? effectiveProfile && isPatientAccountRole(effectiveProfile.role)
+      ? effectiveProfile.phone || effectiveProfile.mobile_number || null
+      : null
+    : confirmedPatientPhone(user, effectiveProfile);
 
   useEffect(() => {
-    if (authChecking || !userId) return;
+    if (!user || !effectiveProfile || !confirmedPhone) return;
+    let active = true;
+    void syncGuestBrowserProfileData({
+      userId: user.id,
+      profile: effectiveProfile,
+      confirmedPhone,
+    }).then((synced) => {
+      if (active && synced) {
+        loginUser(synced);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [user, effectiveProfile, confirmedPhone, loginUser]);
+
+  const signedIn = isMockMode ? Boolean(currentUser) : Boolean(user);
+  const isPatientUser = Boolean(
+    signedIn && effectiveProfile && isPatientAccountRole(effectiveProfile.role)
+  );
+  const nonPatientPortalHref =
+    effectiveProfile?.role === 'super_admin' ? '/super-admin' : '/clinicdashboard';
+
+  // A change of account must discard the previous history, including in-flight loads.
+  return (
+    <BookingHistory
+      key={`${user?.id ?? currentUser?.id}:${confirmedPhone}:${isPatientUser}`}
+      signedIn={signedIn}
+      isPatientUser={isPatientUser}
+      nonPatientPortalHref={nonPatientPortalHref}
+      authChecking={authChecking || !isHydrated}
+      confirmedPhone={confirmedPhone}
+    />
+  );
+}
+
+function BookingHistory({
+  signedIn,
+  isPatientUser,
+  nonPatientPortalHref,
+  authChecking,
+  confirmedPhone,
+}: {
+  signedIn: boolean;
+  isPatientUser: boolean;
+  nonPatientPortalHref: string;
+  authChecking: boolean;
+  confirmedPhone: string | null;
+}) {
+  const { showToast } = useToast();
+  const [expired, setExpired] = useState(false);
+  const authenticated = signedIn && isPatientUser && !expired;
+  const [history, setHistory] = useState<PatientHistory>(() =>
+    createEmptyPatientHistory()
+  );
+  const { bookings, guestIds, unavailableCount } = history;
+  const [loading, setLoading] = useState(signedIn && isPatientUser);
+  const [error, setError] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+
+  const activeBookings = useMemo(() => selectActiveBookings(bookings), [bookings]);
+  const pastBookings = useMemo(() => selectPastBookings(bookings), [bookings]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const list = await fetchMyBookings();
+      const passes = confirmedPhone ? loadGuestBookingPassesLocal() : [];
+      setHistory(await mergeGuestBookings(list, confirmedPhone, passes));
+    } catch (err) {
+      if (err instanceof ApiRequestError && err.status === 401) {
+        setExpired(true);
+        return;
+      }
+      setError(err instanceof Error ? err.message : 'Unable to load your bookings.');
+    } finally {
+      setLoading(false);
+    }
+  }, [confirmedPhone]);
+
+  useEffect(() => {
+    if (authChecking || !authenticated) return;
     const timer = window.setTimeout(() => {
       void load();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [authChecking, userId, load]);
+  }, [authChecking, authenticated, load]);
 
   const handleCancel = async (booking: PatientBookingSummary) => {
-    if (cancellingId) return;
+    if (cancellingId || guestIds.has(booking.booking_id)) return;
     setCancellingId(booking.booking_id);
     try {
       await cancelMyBookingRequest(booking.booking_id);
@@ -145,7 +249,7 @@ export default function MyBookingsPage() {
             </p>
           </div>
 
-          {userId && (
+          {authenticated && (
             <div className="w-full sm:w-auto grid grid-cols-1 min-[380px]:grid-cols-2 sm:flex items-center gap-2">
               <Button
                 variant="outline"
@@ -170,7 +274,7 @@ export default function MyBookingsPage() {
           <BookingListSkeleton />
         )}
 
-        {!authChecking && !userId && (
+        {!authChecking && !signedIn && (
           <Card>
             <CardContent className="p-8 sm:p-10 text-center space-y-4">
               <LogIn className="h-9 w-9 text-teal-600 mx-auto" />
@@ -184,7 +288,7 @@ export default function MyBookingsPage() {
                 </p>
               </div>
               <div className="flex flex-col sm:flex-row justify-center gap-3">
-                <Link href="/login">
+                <Link href="/login?next=/bookings">
                   <Button className="w-full sm:w-auto">Sign In with Mobile OTP</Button>
                 </Link>
                 <Link href="/book">
@@ -197,7 +301,50 @@ export default function MyBookingsPage() {
           </Card>
         )}
 
-        {!authChecking && userId && !loading && error && (
+        {!authChecking && signedIn && !isPatientUser && (
+          <Card>
+            <CardContent className="p-8 sm:p-10 text-center space-y-4">
+              <CalendarDays className="h-9 w-9 text-teal-600 mx-auto" />
+              <div className="space-y-1.5">
+                <h2 className="text-xl font-bold text-slate-900">
+                  Patient account required
+                </h2>
+                <p className="text-sm text-slate-500 max-w-md mx-auto">
+                  Personal booking history is only available when signed in with a
+                  patient account.
+                </p>
+              </div>
+              <div className="flex justify-center">
+                <Link href={nonPatientPortalHref}>
+                  <Button>Open Your Workspace</Button>
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {!authChecking && signedIn && isPatientUser && !authenticated && (
+          <Card>
+            <CardContent className="p-8 sm:p-10 text-center space-y-4">
+              <LogIn className="h-9 w-9 text-teal-600 mx-auto" />
+              <div className="space-y-1.5">
+                <h2 className="text-xl font-bold text-slate-900">
+                  Session expired — sign in again
+                </h2>
+                <p className="text-sm text-slate-500 max-w-md mx-auto">
+                  Please verify your mobile OTP again to view your bookings.
+                </p>
+              </div>
+              <div className="flex justify-center">
+                <Link href="/login?next=/bookings">
+                  <Button>Sign In with Mobile OTP</Button>
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {!authChecking && authenticated && !loading && error && (
           <Card>
             <CardContent className="p-8 text-center space-y-3">
               <AlertTriangle className="h-9 w-9 text-amber-500 mx-auto" />
@@ -212,7 +359,13 @@ export default function MyBookingsPage() {
           </Card>
         )}
 
-        {!authChecking && userId && !loading && !error && bookings.length === 0 && (
+        {!authChecking && authenticated && !loading && !error && unavailableCount > 0 && (
+          <p role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+            Some guest bookings saved in this browser could not be verified. Refresh to try again.
+          </p>
+        )}
+
+        {!authChecking && authenticated && !loading && !error && bookings.length === 0 && !unavailableCount && (
           <Card>
             <CardContent className="p-8 sm:p-10 text-center space-y-4">
               <CalendarDays className="h-9 w-9 text-teal-600 mx-auto" />
@@ -232,7 +385,7 @@ export default function MyBookingsPage() {
           </Card>
         )}
 
-        {!authChecking && userId && !loading && !error && bookings.length > 0 && (
+        {!authChecking && authenticated && !loading && !error && bookings.length > 0 && (
           <div className="space-y-6">
             <Card>
               <CardHeader className="flex flex-row items-center justify-between">
@@ -267,6 +420,7 @@ export default function MyBookingsPage() {
                               {formatTokenNumber(b.token_number)}
                             </span>
                             <Badge variant={meta.variant}>{meta.label}</Badge>
+                            {guestIds.has(b.booking_id) && <Badge>Guest · this browser</Badge>}
                             <span className="text-xs font-semibold text-slate-700">
                               {b.patient_name}
                             </span>
@@ -303,7 +457,7 @@ export default function MyBookingsPage() {
                               Track Queue
                             </Button>
                           </Link>
-                          {['booked', 'waiting'].includes(b.booking_status) && (
+                          {!guestIds.has(b.booking_id) && ['booked', 'waiting'].includes(b.booking_status) && (
                             <Button
                               size="sm"
                               variant="outline"
@@ -346,6 +500,7 @@ export default function MyBookingsPage() {
                             </p>
                             <p className="text-xs text-slate-500 truncate">
                               {b.patient_name}
+                              {guestIds.has(b.booking_id) && ' · Guest on this browser'}
                               {b.session_date ? ` · ${b.session_date}` : ''}
                               {b.session_name ? ` · ${b.session_name}` : ''}
                             </p>

@@ -128,7 +128,8 @@ export async function updateSession(request: NextRequest) {
         } else {
           redirectTarget = resolvePostOtpRedirect(
             profileRow.role,
-            request.nextUrl.searchParams.get('next'),
+            request.nextUrl.searchParams.get('next') ??
+              (pathname === '/login' ? '/bookings' : null),
             { hasClinicApplication }
           );
         }

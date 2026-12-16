@@ -34,14 +34,14 @@ function isPortalTarget(target: string): boolean {
   );
 }
 
-export function OtpAuthScreen() {
+export function OtpAuthScreen({ defaultNextPath = null }: { defaultNextPath?: string | null }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { clinics, currentUser, isHydrated, loginUser } = useAppState();
   const { showToast } = useToast();
 
   const isMockMode = dataService.isMockMode();
-  const nextPath = sanitizeNextPath(searchParams.get('next'));
+  const nextPath = sanitizeNextPath(searchParams.get('next')) ?? defaultNextPath;
 
   const [mockRole, setMockRole] = useState<'clinic_admin' | 'patient'>(
     searchParams.get('role') === 'patient' ? 'patient' : 'clinic_admin'
@@ -310,8 +310,8 @@ export function OtpAuthScreen() {
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
                 Super Admins route to the Super Admin Portal, Clinic Admins and
-                Doctors route to the Clinic Dashboard, and patients stay right on
-                TokenDesk.
+                Doctors route to the Clinic Dashboard, and Patients go directly to
+                their booking history and live queue on TokenDesk.
               </p>
             </div>
             {isMockMode && (

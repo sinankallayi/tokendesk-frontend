@@ -18,12 +18,14 @@ test('resolveNavViewerKind classifies guest, patient, clinic_owner, doctor, and 
   assert.equal(resolveNavViewerKind({ role: 'super_admin' }), 'super_admin');
 });
 
-test('logged-in patient sees Home, Book Token, My Queue, My Bookings, and Profile without Features or Clinic Portal', () => {
+test('logged-in patient sees Home, Book Token, and My Queue in primary navbar without My Bookings, Profile, Features, or Clinic Portal', () => {
   const items = getPrimaryNavItems('patient');
   assert.deepEqual(
     items.map((i) => i.label),
-    ['Home', 'Book Token', 'My Queue', 'My Bookings', 'Profile']
+    ['Home', 'Book Token', 'My Queue']
   );
+  assert.equal(items.some((i) => i.label === 'My Bookings'), false);
+  assert.equal(items.some((i) => i.label === 'Profile'), false);
   assert.equal(items.some((i) => i.label === 'Features'), false);
   assert.equal(items.some((i) => i.label === 'Clinic Portal'), false);
   assert.equal(isClinicPortalViewer('patient'), false);
@@ -51,11 +53,15 @@ test('clinic_owner, doctor, and super_admin hide clinic links in public navbar w
   assert.deepEqual(doctorItems, []);
 });
 
-test('unauthenticated visitors keep Home, Book Token, and Live Queue without Features or Clinic Portal', () => {
+test('unauthenticated visitors keep Home, Book Token, and My Queue in navbar without Features or Clinic Portal', () => {
   const guestItems = getPrimaryNavItems('guest');
   assert.deepEqual(
-    guestItems.map((i) => i.label),
-    ['Home', 'Book Token', 'Live Queue']
+    guestItems.map((i) => ({ label: i.label, href: i.href })),
+    [
+      { label: 'Home', href: '/' },
+      { label: 'Book Token', href: '/book' },
+      { label: 'My Queue', href: '/status' },
+    ]
   );
   assert.equal(guestItems.some((i) => i.label === 'Clinic Portal'), false);
   assert.equal(guestItems.some((i) => i.label === 'Features'), false);

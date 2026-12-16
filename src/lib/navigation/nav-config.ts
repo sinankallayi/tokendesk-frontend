@@ -51,8 +51,6 @@ export function getPrimaryNavItems(kind: NavViewerKind): NavItem[] {
       { id: 'home', href: '/', label: 'Home' },
       { id: 'book', href: '/book', label: 'Book Token' },
       { id: 'status', href: '/status', label: 'My Queue' },
-      { id: 'bookings', href: '/bookings', label: 'My Bookings' },
-      { id: 'profile', href: '/profile', label: 'Profile' },
     ];
   }
 
@@ -71,7 +69,7 @@ export function getPrimaryNavItems(kind: NavViewerKind): NavItem[] {
   return [
     { id: 'home', href: '/', label: 'Home' },
     { id: 'book', href: '/book', label: 'Book Token' },
-    { id: 'status', href: '/status', label: 'Live Queue' },
+    { id: 'status', href: '/status', label: 'My Queue' },
   ];
 }
 

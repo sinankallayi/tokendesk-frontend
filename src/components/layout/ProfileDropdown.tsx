@@ -99,7 +99,7 @@ export function ProfileDropdown({
           <div className="px-3 py-2.5 border-b border-slate-100 space-y-1">
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-bold text-slate-900 truncate">
-                {user.full_name}
+                {user.full_name || 'Account'}
               </p>
               <Badge variant={isClinicUser ? 'teal' : 'sky'}>
                 {formatRoleLabel(user.role)}

@@ -35,6 +35,7 @@ import { Input } from '@/components/ui/Input';
 import { QrCodeVisual } from '@/components/ui/QrCodeVisual';
 import { useAppState } from '@/context/AppStateContext';
 import { normalizeMobileNumber } from '@/lib/auth/phone';
+import { getSupabaseClient } from '@/lib/supabase/client';
 import {
   createOnlineBooking,
   fetchMyPatientProfiles,
@@ -229,7 +230,7 @@ function splitCountryAndLocalPhone(rawPhone: string): {
 function BookTokenContent() {
   const searchParams = useSearchParams();
   const preselectedClinicParam = searchParams.get('clinic');
-  const { currentUser } = useAppState();
+  const { currentUser, loginUser } = useAppState();
   const nameInputRef = useRef<HTMLInputElement | null>(null);
 
   const [directory, setDirectory] = useState<PublicBookingDirectory>(EMPTY_DIRECTORY);
@@ -583,9 +584,10 @@ function BookTokenContent() {
       };
     }
 
-    if (currentUser?.full_name?.trim()) {
+    const currentFullName = currentUser?.full_name?.trim() ?? '';
+    if (currentFullName && currentFullName.toLowerCase() !== 'user') {
       const accountRawPhone =
-        currentUser.phone || currentUser.mobile_number || '';
+        currentUser!.phone || currentUser!.mobile_number || '';
       const accountNorm = accountRawPhone
         ? normalizeMobileNumber(accountRawPhone, '+91')
         : null;
@@ -594,10 +596,10 @@ function BookTokenContent() {
           (item) =>
             item.mobileNumber === validatedPhoneE164 &&
             item.fullName.trim().toLowerCase() ===
-              currentUser.full_name.trim().toLowerCase()
+              currentFullName.toLowerCase()
         );
         return {
-          fullName: currentUser.full_name.trim(),
+          fullName: currentFullName,
           mobileNumber: validatedPhoneE164,
           gender: matchedSaved?.gender ?? 'Female',
         };
@@ -789,6 +791,26 @@ function BookTokenContent() {
     setSessionBookedPasses((prev) => [pass, ...prev]);
     setLatestPass(pass);
     setEditingSelfDetails(false);
+
+    if (
+      currentUser &&
+      bookingFor === 'self' &&
+      (!currentUser.full_name?.trim() ||
+        currentUser.full_name.trim().toLowerCase() === 'user')
+    ) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        void supabase
+          .from('profiles')
+          .update({ full_name: trimmedName })
+          .eq('id', currentUser.id)
+          .then(({ error }) => {
+            if (!error) {
+              loginUser({ ...currentUser, full_name: trimmedName });
+            }
+          });
+      }
+    }
   };
 
   const handleConfirmBooking = async (event?: React.FormEvent) => {
@@ -1030,6 +1052,15 @@ function BookTokenContent() {
                     <Activity className="h-4 w-4 text-teal-600" />
                     Track Live Queue
                   </Link>
+                  {currentUser && (
+                    <Link
+                      href="/bookings"
+                      className="w-full min-[480px]:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                    >
+                      <Calendar className="h-4 w-4 text-teal-600" />
+                      My Bookings
+                    </Link>
+                  )}
                   <Button
                     type="button"
                     variant="ghost"

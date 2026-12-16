@@ -285,6 +285,8 @@ function normalizeLiveBookingStatus(value: string): LiveBookingStatus {
   return VALID_BOOKING_STATUSES.has(normalized) ? normalized : 'booked';
 }
 
+const MAX_SAVED_GUEST_PASSES = 50;
+
 export function loadGuestBookingPassesLocal(): GuestBookingPass[] {
   if (typeof window === 'undefined') return [];
   try {
@@ -301,7 +303,7 @@ export function loadGuestBookingPassesLocal(): GuestBookingPass[] {
           typeof (item as GuestBookingPass).tokenNumber === 'number' &&
           typeof (item as GuestBookingPass).sessionDateId === 'string'
       )
-      .slice(0, 12);
+      .slice(0, MAX_SAVED_GUEST_PASSES);
   } catch {
     return [];
   }
@@ -313,7 +315,7 @@ export function saveGuestBookingPassLocal(
   const existing = loadGuestBookingPassesLocal().filter(
     (item) => item.bookingId !== pass.bookingId
   );
-  const nextList = [pass, ...existing].slice(0, 12);
+  const nextList = [pass, ...existing].slice(0, MAX_SAVED_GUEST_PASSES);
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(

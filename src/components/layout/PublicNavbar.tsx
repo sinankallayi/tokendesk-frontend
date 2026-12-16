@@ -204,7 +204,7 @@ export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | n
             <div className="rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-3 mb-2 space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-bold text-slate-900 truncate">
-                  {activeUser.full_name}
+                  {activeUser.full_name || 'Account'}
                 </p>
                 <Badge variant={isClinicUser ? 'teal' : 'sky'}>
                   {formatRoleLabel(activeUser.role)}

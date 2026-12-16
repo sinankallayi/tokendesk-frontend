@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { normalizeMobileNumber, validateOtpCode } from '../src/lib/auth/phone.ts';
+import { resolvePostOtpRedirect } from '../src/lib/auth/redirect.ts';
 import { mapSupabaseAuthError } from '../src/lib/auth/errors.ts';
 import { formatRoleLabel, isDashboardRole } from '../src/types/database.ts';
 
@@ -84,19 +85,21 @@ test('tokendesk-frontend src contains no service_role or secret keys', () => {
   }
 });
 
-test('OTP auth form redirects users with unclaimed approved applications to /clinic-status', () => {
-  const otpAuthForm = fs.readFileSync(
-    path.join(process.cwd(), '..', 'src', 'components', 'auth', 'otp-auth-form.tsx'),
+test('OTP login checks approved clinic applications before routing patients to bookings', () => {
+  const service = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'lib', 'services', 'dataService.ts'),
     'utf8'
   );
-
-  // Verify the form checks for unclaimed approved applications after OTP verification
-  assert.match(otpAuthForm, /clinic_applications/);
-  assert.match(otpAuthForm, /status.*approved/);
-  assert.match(otpAuthForm, /claimed_clinic_id.*null/);
-  assert.match(otpAuthForm, /\/clinic-status/);
-
-  // Verify the logic flow: check applications -> if has unclaimed approved -> redirect to clinic-status
-  assert.match(otpAuthForm, /hasUnclaimedApprovedApp/);
-  assert.match(otpAuthForm, /router\.replace\('\/clinic-status'\)/);
+  assert.match(service, /from\('clinic_applications'\)/);
+  assert.match(service, /status === 'approved' && !item\.claimed_clinic_id/);
+  assert.match(service, /claimApprovedGuestApplicationRequest\(unclaimedApprovedApp\.id\)/);
+  const screen = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'auth', 'OtpAuthScreen.tsx'),
+    'utf8'
+  );
+  assert.match(screen, /hasClinicApplication: res\.hasClinicApplication/);
+  assert.equal(
+    resolvePostOtpRedirect('user', '/bookings', { hasClinicApplication: true }),
+    '/clinicdashboard'
+  );
 });

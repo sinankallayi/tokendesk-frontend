@@ -165,7 +165,7 @@ export default function ProfilePage() {
                   <User className="h-5 w-5" />
                 </span>
                 <div>
-                  <CardTitle>{profile.full_name}</CardTitle>
+                  <CardTitle>{profile.full_name || 'Account'}</CardTitle>
                   <p className="text-xs text-slate-500 font-mono-token mt-0.5">
                     {getUserMobileDisplay(profile)}
                   </p>

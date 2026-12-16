@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import type { User } from '@supabase/supabase-js';
 import {
   Activity,
   AlertTriangle,
@@ -14,6 +15,7 @@ import {
   ChevronDown,
   Clock,
   Copy,
+  LogIn,
   MapPin,
   Phone,
   Radio,
@@ -25,7 +27,18 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { useAppState } from '@/context/AppStateContext';
 import { normalizeMobileNumber } from '@/lib/auth/phone';
+import {
+  confirmedPatientPhone,
+  createEmptyPatientHistory,
+  ensureAuthenticatedProfile,
+  isPatientAccountRole,
+  mergeGuestBookings,
+  syncGuestBrowserProfileData,
+  type PatientHistory,
+} from '@/lib/bookings/patient-history';
+import { dataService } from '@/lib/services/dataService';
 import { getSupabaseClient } from '@/lib/supabase/client';
 import {
   ApiRequestError,
@@ -38,11 +51,11 @@ import {
   getQueueBannerMeta,
   LIVE_BOOKING_STATUS_META,
   loadGuestBookingPassesLocal,
+  pickSelectedActiveBooking,
   selectActiveBookings,
   selectPastBookings,
   type GuestBookingPass,
   type LiveBookingStatus,
-  type PatientBookingSummary,
   type PatientLiveQueueEntry,
 } from '@/lib/bookings/patient-queue';
 import {
@@ -177,7 +190,209 @@ function hashColorIndex(seed: string): number {
   return hash % DOCTOR_AVATAR_COLORS.length;
 }
 
-function PatientStatusContent() {
+function PatientStatusGate() {
+  const searchParams = useSearchParams();
+  const { currentUser, isHydrated, loginUser } = useAppState();
+  const [authChecking, setAuthChecking] = useState(true);
+  const [user, setUser] = useState<User | null>(null);
+  const [resolvedProfile, setResolvedProfile] = useState(currentUser);
+
+  useEffect(() => {
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      const timer = window.setTimeout(() => {
+        setAuthChecking(false);
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+
+    let active = true;
+    let revision = 0;
+    const checkUser = async () => {
+      const request = ++revision;
+      const { data } = await supabase.auth
+        .getUser()
+        .catch(() => ({ data: { user: null } }));
+      if (!active || request !== revision) return;
+      const loadedProfile = data.user
+        ? await ensureAuthenticatedProfile(data.user, currentUser)
+        : null;
+      if (!active || request !== revision) return;
+      setUser(data.user);
+      setResolvedProfile(loadedProfile);
+      if (loadedProfile && !currentUser) {
+        loginUser(loadedProfile);
+      }
+      setAuthChecking(false);
+    };
+    void checkUser();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') return;
+      if (!session) {
+        revision++;
+        setUser(null);
+        setResolvedProfile(null);
+        setAuthChecking(false);
+      } else if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+        revision++;
+        setUser((prev) => (prev?.id === session.user.id ? prev : null));
+        window.setTimeout(() => {
+          if (active) void checkUser();
+        }, 0);
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [currentUser, loginUser]);
+
+  const isMockMode = dataService.isMockMode();
+  const effectiveProfile = isMockMode
+    ? currentUser
+    : currentUser && user && currentUser.id === user.id
+      ? currentUser
+      : resolvedProfile;
+  const confirmedPhone = isMockMode
+    ? effectiveProfile && isPatientAccountRole(effectiveProfile.role)
+      ? effectiveProfile.phone || effectiveProfile.mobile_number || null
+      : null
+    : confirmedPatientPhone(user, effectiveProfile);
+
+  useEffect(() => {
+    if (!user || !effectiveProfile || !confirmedPhone) return;
+    let active = true;
+    void syncGuestBrowserProfileData({
+      userId: user.id,
+      profile: effectiveProfile,
+      confirmedPhone,
+    }).then((synced) => {
+      if (active && synced) {
+        loginUser(synced);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [user, effectiveProfile, confirmedPhone, loginUser]);
+
+  const qs = searchParams.toString();
+  const returnToStatusPath = qs ? `/status?${qs}` : '/status';
+  const loginHref = `/login?next=${encodeURIComponent(returnToStatusPath)}`;
+
+  if (authChecking || !isHydrated) {
+    return (
+      <main className="flex-1 mx-auto max-w-[1440px] w-full px-4 sm:px-6 lg:px-8 xl:px-10 py-5 sm:py-8">
+        <QueueStatusSkeleton />
+      </main>
+    );
+  }
+
+  const signedIn = isMockMode ? Boolean(currentUser) : Boolean(user);
+  const isPatientUser = Boolean(
+    signedIn && effectiveProfile && isPatientAccountRole(effectiveProfile.role)
+  );
+
+  if (!signedIn) {
+    return (
+      <main className="flex-1 mx-auto max-w-4xl w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-12 space-y-6">
+        <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs">
+          <Badge variant="teal" dot>
+            Patient Queue Access
+          </Badge>
+          <h1 className="mt-1.5 text-2xl font-extrabold text-slate-900 tracking-tight">
+            My Queue
+          </h1>
+          <p className="text-sm text-slate-500 mt-0.5">
+            Track your live OPD token position, cabin counter, and estimated wait time.
+          </p>
+        </div>
+
+        <Card>
+          <CardContent className="p-8 sm:p-10 text-center space-y-4">
+            <LogIn className="h-9 w-9 text-teal-600 mx-auto" />
+            <div className="space-y-1.5">
+              <h2 className="text-xl font-bold text-slate-900">
+                Sign in to access My Queue
+              </h2>
+              <p className="text-sm text-slate-500 max-w-md mx-auto">
+                Log in as a patient with your mobile number and 6-digit OTP to view
+                your live queue details and sync tokens booked on this browser.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row justify-center gap-3">
+              <Link href={loginHref}>
+                <Button className="w-full sm:w-auto">Sign In with Mobile OTP</Button>
+              </Link>
+              <Link href="/book">
+                <Button variant="outline" className="w-full sm:w-auto">
+                  Book Doctor Token
+                </Button>
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      </main>
+    );
+  }
+
+  if (!isPatientUser) {
+    const portalHref =
+      effectiveProfile?.role === 'super_admin' ? '/super-admin' : '/clinicdashboard';
+    const portalLabel =
+      effectiveProfile?.role === 'super_admin'
+        ? 'Open Super Admin Portal'
+        : 'Open Clinic Dashboard';
+    return (
+      <main className="flex-1 mx-auto max-w-4xl w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-12 space-y-6">
+        <Card>
+          <CardContent className="p-8 sm:p-10 text-center space-y-4">
+            <ShieldCheck className="h-9 w-9 text-teal-600 mx-auto" />
+            <div className="space-y-1.5">
+              <h1 className="text-xl font-bold text-slate-900">
+                Patient account required for My Queue
+              </h1>
+              <p className="text-sm text-slate-500 max-w-md mx-auto">
+                My Queue is exclusively for logged-in patient accounts. Manage live
+                clinic queues from your workspace instead.
+              </p>
+            </div>
+            <div className="flex justify-center">
+              <Link href={portalHref}>
+                <Button>{portalLabel}</Button>
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      </main>
+    );
+  }
+
+  const activeUserId = (isMockMode ? currentUser?.id : user?.id) ?? null;
+
+  return (
+    <PatientStatusContent
+      key={`${activeUserId}:${confirmedPhone}`}
+      authenticatedUserId={activeUserId}
+      confirmedPhone={confirmedPhone}
+      loginHref={loginHref}
+    />
+  );
+}
+
+function PatientStatusContent({
+  authenticatedUserId,
+  confirmedPhone,
+  loginHref,
+}: {
+  authenticatedUserId: string | null;
+  confirmedPhone: string | null;
+  loginHref: string;
+}) {
   const searchParams = useSearchParams();
   const bookingParam = searchParams.get('booking')?.trim() || null;
   const clinicParam = searchParams.get('clinic')?.trim() || null;
@@ -186,16 +401,23 @@ function PatientStatusContent() {
   const { showToast } = useToast();
   const heroCardRef = useRef<HTMLDivElement | null>(null);
 
-  // Public live directory (accessible to all guests without sign-in)
+  const normalizedConfirmedPhone = useMemo(() => {
+    if (!confirmedPhone) return null;
+    const norm = normalizeMobileNumber(confirmedPhone);
+    return norm.ok ? norm.e164 : null;
+  }, [confirmedPhone]);
+
+  // Live clinic directory for authenticated patients
   const [directory, setDirectory] = useState<PublicBookingDirectory>(EMPTY_DIRECTORY);
   const [directoryLoading, setDirectoryLoading] = useState(true);
   const [directoryError, setDirectoryError] = useState<string | null>(null);
   const [todayIso, setTodayIso] = useState('');
 
-  // Optional signed-in patient bookings + local guest booking passes
-  const [authenticatedUserId, setAuthenticatedUserId] = useState<string | null>(null);
-  const [authBookings, setAuthBookings] = useState<PatientBookingSummary[]>([]);
-  const [guestPasses, setGuestPasses] = useState<GuestBookingPass[]>([]);
+  // Authenticated patient bookings + verified same-phone browser guest bookings
+  const [expired, setExpired] = useState(false);
+  const [patientHistory, setPatientHistory] = useState<PatientHistory>(() =>
+    createEmptyPatientHistory()
+  );
 
   // Top navigation mode & scalable directory filters
   const [activeTab, setActiveTab] = useState<TopTabMode>(
@@ -231,28 +453,30 @@ function PatientStatusContent() {
 
   // Ref ID + Mobile lookup inputs (inside Track My Token tab)
   const [refIdInput, setRefIdInput] = useState(bookingParam ?? '');
-  const [lookupPhoneInput, setLookupPhoneInput] = useState('');
+  const [lookupPhoneInput, setLookupPhoneInput] = useState(
+    normalizedConfirmedPhone ?? ''
+  );
 
   const [realtimeConnected, setRealtimeConnected] = useState(false);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
-  const activeAuthBookings = useMemo(
-    () => selectActiveBookings(authBookings),
-    [authBookings]
+  const activePatientBookings = useMemo(
+    () => selectActiveBookings(patientHistory.bookings),
+    [patientHistory.bookings]
   );
-  const pastAuthBookings = useMemo(
-    () => selectPastBookings(authBookings),
-    [authBookings]
+  const pastPatientBookings = useMemo(
+    () => selectPastBookings(patientHistory.bookings),
+    [patientHistory.bookings]
   );
 
-  // Combine active signed-in bookings + recent guest passes on this device
+  // Active verified tokens belonging strictly to this logged-in patient's account or confirmed phone
   const personalTokenChips = useMemo<QuickPersonalTokenChip[]>(() => {
-    const seenIds = new Set<string>();
     const chips: QuickPersonalTokenChip[] = [];
 
-    for (const b of activeAuthBookings) {
-      seenIds.add(b.booking_id);
+    for (const b of activePatientBookings) {
+      const isGuest = patientHistory.guestIds.has(b.booking_id);
+      const pass = patientHistory.guestPassesById.get(b.booking_id);
       chips.push({
         bookingId: b.booking_id,
         tokenNumber: b.token_number,
@@ -261,30 +485,14 @@ function PatientStatusContent() {
         doctorName: b.doctor_name ?? 'Doctor',
         clinicName: formatSmartTitleCase(b.clinic_name) || 'OPD Clinic',
         sessionDate: b.session_date ?? '',
-        source: 'auth',
-      });
-    }
-
-    for (const pass of guestPasses) {
-      if (seenIds.has(pass.bookingId)) continue;
-      if (todayIso && pass.sessionDate < todayIso) continue;
-      seenIds.add(pass.bookingId);
-      chips.push({
-        bookingId: pass.bookingId,
-        tokenNumber: pass.tokenNumber,
-        patientName: pass.patientName,
-        sessionDateId: pass.sessionDateId,
-        doctorName: pass.doctorName,
-        clinicName: formatSmartTitleCase(pass.clinicName) || 'OPD Clinic',
-        sessionDate: pass.sessionDate,
-        source: 'guest',
-        statusToken: pass.statusToken,
-        patientPhone: pass.patientPhone,
+        source: isGuest ? 'guest' : 'auth',
+        statusToken: pass?.statusToken ?? null,
+        patientPhone: normalizedConfirmedPhone,
       });
     }
 
     return chips;
-  }, [activeAuthBookings, guestPasses, todayIso]);
+  }, [activePatientBookings, patientHistory.guestIds, patientHistory.guestPassesById, normalizedConfirmedPhone]);
 
   const personalTokenBySessionDate = useMemo(() => {
     const map = new Map<string, QuickPersonalTokenChip>();
@@ -649,6 +857,40 @@ function PatientStatusContent() {
     }
   }, []);
 
+  const reloadPatientHistory = useCallback(async (): Promise<PatientHistory | null> => {
+    try {
+      const accountList = await fetchMyBookings();
+      const localPasses = confirmedPhone ? loadGuestBookingPassesLocal() : [];
+      const merged = await mergeGuestBookings(accountList, confirmedPhone, localPasses);
+      setPatientHistory(merged);
+      return merged;
+    } catch (err) {
+      if (err instanceof ApiRequestError && err.status === 401) {
+        setExpired(true);
+        return null;
+      }
+      return null;
+    }
+  }, [confirmedPhone]);
+
+  const applySyncedGuestQueue = useCallback(
+    (entry: PatientLiveQueueEntry, pass?: GuestBookingPass | null) => {
+      setQueueError(null);
+      setLiveQueue(entry);
+      setTrackedBookingId(entry.booking_id);
+      setTrackedBookingSource('guest');
+      setGuestLookupCreds({
+        bookingId: entry.booking_id,
+        phone: normalizedConfirmedPhone,
+        statusToken: pass?.statusToken ?? null,
+      });
+      setSelectedSessionDateId(entry.session_date_id);
+      setViewMode('personal');
+      setActiveTab('track');
+    },
+    [normalizedConfirmedPhone]
+  );
+
   const trackAuthBooking = useCallback(
     async (bookingId: string, showSpinner = true): Promise<boolean> => {
       if (showSpinner) setQueueLoading(true);
@@ -664,7 +906,7 @@ function PatientStatusContent() {
         return true;
       } catch (err) {
         if (err instanceof ApiRequestError && err.status === 401) {
-          setAuthenticatedUserId(null);
+          setExpired(true);
         } else {
           setQueueError(
             err instanceof Error ? err.message : 'Unable to fetch live queue status.'
@@ -687,7 +929,28 @@ function PatientStatusContent() {
       if (showSpinner) setQueueLoading(true);
       setQueueError(null);
       try {
-        const entry = await fetchPublicGuestBookingQueue(bookingId, creds);
+        let entry: PatientLiveQueueEntry;
+        if (creds.statusToken) {
+          try {
+            entry = await fetchPublicGuestBookingQueue(bookingId, {
+              statusToken: creds.statusToken,
+            });
+          } catch (err) {
+            if (
+              creds.phone &&
+              err instanceof ApiRequestError &&
+              (err.status === 401 || err.status === 403)
+            ) {
+              entry = await fetchPublicGuestBookingQueue(bookingId, {
+                phone: creds.phone,
+              });
+            } else {
+              throw err;
+            }
+          }
+        } else {
+          entry = await fetchPublicGuestBookingQueue(bookingId, creds);
+        }
         setLiveQueue(entry);
         setTrackedBookingId(entry.booking_id);
         setTrackedBookingSource('guest');
@@ -714,10 +977,9 @@ function PatientStatusContent() {
     []
   );
 
-  // Initial non-blocking bootstrap (works identically for guests and signed-in users)
+  // Bootstrap directory + verified patient history (account + same-phone browser passes)
   useEffect(() => {
     let active = true;
-    const localPasses = loadGuestBookingPassesLocal();
 
     const initTimer = window.setTimeout(() => {
       if (!active) return;
@@ -726,10 +988,8 @@ function PatientStatusContent() {
       const mm = String(now.getMonth() + 1).padStart(2, '0');
       const dd = String(now.getDate()).padStart(2, '0');
       setTodayIso(`${yyyy}-${mm}-${dd}`);
-      setGuestPasses(localPasses);
     }, 0);
 
-    // 1. Always fetch public directory immediately (never gated behind auth)
     fetchPublicBookingDirectory()
       .then((data) => {
         if (!active) return;
@@ -746,59 +1006,92 @@ function PatientStatusContent() {
         if (active) setDirectoryLoading(false);
       });
 
-    // 2. Opportunistically check signed-in bookings + honor explicit ?booking= param
     const bootstrapPersonal = async () => {
-      let currentUid: string | null = null;
-      let loadedAuthBookings: PatientBookingSummary[] = [];
-
-      const supabase = getSupabaseClient();
-      if (supabase) {
-        try {
-          const {
-            data: { user },
-          } = await supabase.auth.getUser();
-          if (user && active) {
-            currentUid = user.id;
-            setAuthenticatedUserId(user.id);
-            try {
-              loadedAuthBookings = await fetchMyBookings();
-              if (active) setAuthBookings(loadedAuthBookings);
-            } catch {
-              // Non-fatal on public tracker
-            }
-          }
-        } catch {
-          // Guest fallback
-        }
-      }
-
-      if (!active || !bookingParam) return;
-
-      if (currentUid) {
-        const matchedAuth = loadedAuthBookings.some(
-          (b) => b.booking_id === bookingParam
-        );
-        if (matchedAuth) {
-          await trackAuthBooking(bookingParam, true);
+      let merged = createEmptyPatientHistory();
+      try {
+        const accountList = await fetchMyBookings();
+        if (!active) return;
+        const localPasses = confirmedPhone ? loadGuestBookingPassesLocal() : [];
+        merged = await mergeGuestBookings(accountList, confirmedPhone, localPasses);
+        if (!active) return;
+        setPatientHistory(merged);
+      } catch (err) {
+        if (!active) return;
+        if (err instanceof ApiRequestError && err.status === 401) {
+          setExpired(true);
           return;
         }
       }
 
-      const localPass = localPasses.find((p) => p.bookingId === bookingParam);
-      if (localPass && (localPass.statusToken || localPass.patientPhone)) {
-        await trackGuestBooking(
-          localPass.bookingId,
-          {
-            statusToken: localPass.statusToken,
-            phone: localPass.patientPhone,
-          },
-          true
-        );
+      if (!active) return;
+
+      if (bookingParam) {
+        const matchedAccount =
+          !merged.guestIds.has(bookingParam) &&
+          merged.bookings.some((b) => b.booking_id === bookingParam);
+        if (matchedAccount) {
+          await trackAuthBooking(bookingParam, true);
+          return;
+        }
+
+        if (merged.guestIds.has(bookingParam)) {
+          const syncedQueue = merged.guestQueuesById.get(bookingParam);
+          const syncedPass = merged.guestPassesById.get(bookingParam);
+          if (syncedQueue) {
+            applySyncedGuestQueue(syncedQueue, syncedPass);
+            return;
+          }
+          await trackGuestBooking(
+            bookingParam,
+            {
+              statusToken: syncedPass?.statusToken ?? null,
+              phone: normalizedConfirmedPhone,
+            },
+            true
+          );
+          return;
+        }
+
+        if (UUID_REGEX.test(bookingParam) && normalizedConfirmedPhone) {
+          const ok = await trackGuestBooking(
+            bookingParam,
+            { phone: normalizedConfirmedPhone },
+            true
+          );
+          if (ok) return;
+        }
+
+        setActiveTab('track');
+        setRefIdInput(bookingParam);
         return;
       }
 
-      setActiveTab('track');
-      setRefIdInput(bookingParam);
+      // When opening My Queue directly without explicit clinic/session filter,
+      // auto-focus the patient's active token (including synced same-phone guest passes).
+      if (!clinicParam && !sessionDateParam) {
+        const activeMerged = selectActiveBookings(merged.bookings);
+        const primaryActive = pickSelectedActiveBooking(activeMerged, null);
+        if (primaryActive) {
+          if (!merged.guestIds.has(primaryActive.booking_id)) {
+            await trackAuthBooking(primaryActive.booking_id, true);
+          } else {
+            const syncedQueue = merged.guestQueuesById.get(primaryActive.booking_id);
+            const syncedPass = merged.guestPassesById.get(primaryActive.booking_id);
+            if (syncedQueue) {
+              applySyncedGuestQueue(syncedQueue, syncedPass);
+            } else {
+              await trackGuestBooking(
+                primaryActive.booking_id,
+                {
+                  statusToken: syncedPass?.statusToken ?? null,
+                  phone: normalizedConfirmedPhone,
+                },
+                true
+              );
+            }
+          }
+        }
+      }
     };
 
     void bootstrapPersonal();
@@ -807,7 +1100,16 @@ function PatientStatusContent() {
       active = false;
       window.clearTimeout(initTimer);
     };
-  }, [bookingParam, trackAuthBooking, trackGuestBooking]);
+  }, [
+    applySyncedGuestQueue,
+    bookingParam,
+    clinicParam,
+    confirmedPhone,
+    normalizedConfirmedPhone,
+    sessionDateParam,
+    trackAuthBooking,
+    trackGuestBooking,
+  ]);
 
   // Public Supabase Realtime subscription on queue_states + optional auth bookings
   useEffect(() => {
@@ -953,7 +1255,7 @@ function PatientStatusContent() {
     const matchedChip = personalTokenChips.find(
       (chip) => chip.bookingId.toLowerCase() === trimmedRef.toLowerCase()
     );
-    if (matchedChip && !lookupPhoneInput.trim()) {
+    if (matchedChip) {
       await handleSelectPersonalChip(matchedChip);
       return;
     }
@@ -965,9 +1267,20 @@ function PatientStatusContent() {
       return;
     }
 
-    const normalizedPhoneResult = normalizeMobileNumber(lookupPhoneInput, '+91');
+    const rawLookupPhone = lookupPhoneInput.trim() || normalizedConfirmedPhone || '';
+    const normalizedPhoneResult = normalizeMobileNumber(rawLookupPhone, '+91');
     if (!normalizedPhoneResult.ok) {
       setQueueError(normalizedPhoneResult.error);
+      return;
+    }
+
+    if (
+      normalizedConfirmedPhone &&
+      normalizedPhoneResult.e164 !== normalizedConfirmedPhone
+    ) {
+      setQueueError(
+        'You can only look up bookings linked to your signed-in mobile number.'
+      );
       return;
     }
 
@@ -987,7 +1300,7 @@ function PatientStatusContent() {
   };
 
   const handleRefresh = async () => {
-    await loadDirectory(false);
+    await Promise.all([loadDirectory(false), reloadPatientHistory()]);
     if (viewMode === 'personal' && trackedBookingId) {
       if (trackedBookingSource === 'auth' && authenticatedUserId) {
         await trackAuthBooking(trackedBookingId, false);
@@ -995,7 +1308,7 @@ function PatientStatusContent() {
         await trackGuestBooking(
           guestLookupCreds.bookingId,
           {
-            phone: guestLookupCreds.phone,
+            phone: guestLookupCreds.phone ?? normalizedConfirmedPhone,
             statusToken: guestLookupCreds.statusToken,
           },
           false
@@ -1040,8 +1353,7 @@ function PatientStatusContent() {
         title: `Token ${formatTokenNumber(liveQueue.token_number)} Cancelled`,
         description: 'Your slot has been released back to the clinic queue.',
       });
-      const updated = await fetchMyBookings();
-      setAuthBookings(updated);
+      await reloadPatientHistory();
       setLiveQueue(null);
       setViewMode('board');
       setActiveTab('boards');
@@ -1079,6 +1391,31 @@ function PatientStatusContent() {
     clinicFilterId !== 'ALL' ||
     specialtyFilter !== 'ALL';
 
+  if (expired) {
+    return (
+      <main className="flex-1 mx-auto max-w-4xl w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-12 space-y-6">
+        <Card>
+          <CardContent className="p-8 sm:p-10 text-center space-y-4">
+            <LogIn className="h-9 w-9 text-teal-600 mx-auto" />
+            <div className="space-y-1.5">
+              <h1 className="text-xl font-bold text-slate-900">
+                Session expired — sign in again
+              </h1>
+              <p className="text-sm text-slate-500 max-w-md mx-auto">
+                Verify your mobile OTP again to continue tracking your live queue.
+              </p>
+            </div>
+            <div className="flex justify-center">
+              <Link href={loginHref}>
+                <Button>Sign In with Mobile OTP</Button>
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      </main>
+    );
+  }
+
   return (
     <main className="flex-1 mx-auto max-w-[1440px] w-full px-4 sm:px-6 lg:px-8 xl:px-10 py-5 sm:py-8 space-y-6">
       {/* Top Command Header & Scalable Filter Toolbar */}
@@ -1094,7 +1431,7 @@ function PatientStatusContent() {
                 Real-Time OPD Queue
               </Badge>
               <span className="text-xs font-medium text-slate-500">
-                Public Patient Tracker
+                Authenticated Patient Queue
               </span>
             </div>
             <h1 className="text-2xl sm:text-[26px] font-extrabold text-slate-900 tracking-tight">
@@ -1938,9 +2275,14 @@ function PatientStatusContent() {
                       Live counter synced with clinic queue
                     </p>
                   </div>
-                  <Badge variant={realtimeConnected ? 'emerald' : 'slate'} dot>
-                    {realtimeConnected ? 'Live' : 'Synced'}
-                  </Badge>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {trackedBookingSource === 'guest' && (
+                      <Badge variant="sky">Guest · this browser</Badge>
+                    )}
+                    <Badge variant={realtimeConnected ? 'emerald' : 'slate'} dot>
+                      {realtimeConnected ? 'Live' : 'Synced'}
+                    </Badge>
+                  </div>
                 </CardHeader>
 
                 <CardContent className="p-5 space-y-4">
@@ -2236,13 +2578,13 @@ function PatientStatusContent() {
               </div>
             </Card>
 
-            {pastAuthBookings.length > 0 && (
+            {pastPatientBookings.length > 0 && (
               <Card>
                 <CardHeader>
                   <CardTitle>Your Recent Bookings</CardTitle>
                 </CardHeader>
                 <CardContent className="divide-y divide-slate-100 p-0">
-                  {pastAuthBookings.slice(0, 5).map((b) => {
+                  {pastPatientBookings.slice(0, 5).map((b) => {
                     const meta = LIVE_BOOKING_STATUS_META[b.booking_status];
                     return (
                       <div
@@ -2260,6 +2602,8 @@ function PatientStatusContent() {
                             </p>
                             <p className="text-xs text-slate-500 truncate">
                               {b.patient_name}
+                              {patientHistory.guestIds.has(b.booking_id) &&
+                                ' · Guest on this browser'}
                               {b.session_date ? ` · ${b.session_date}` : ''}
                             </p>
                           </div>
@@ -2317,7 +2661,7 @@ function PatientStatusContent() {
 export default function PatientStatusClient() {
   return (
     <Suspense fallback={<QueueStatusSkeleton />}>
-      <PatientStatusContent />
+      <PatientStatusGate />
     </Suspense>
   );
 }

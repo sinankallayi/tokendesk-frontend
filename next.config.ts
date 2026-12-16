@@ -15,6 +15,11 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       {
+        source: "/login/patient",
+        destination: "/login",
+        permanent: false,
+      },
+      {
         source: "/dashboard",
         destination: "/clinicdashboard",
         permanent: false,

@@ -203,7 +203,7 @@ test('patient queue API clients call backend /api/my/bookings endpoints and surf
   }
 });
 
-test('/status page and client contain zero demo fixtures or login wall', () => {
+test('/status page gates My Queue to logged-in patients, syncs browser passes, and contains zero demo fixtures', () => {
   const statusSource = fs.readFileSync(
     path.resolve(process.cwd(), 'src/app/status/page.tsx'),
     'utf8'
@@ -221,24 +221,29 @@ test('/status page and client contain zero demo fixtures or login wall', () => {
     'Simulate Next Patient',
     'Suresh Iyer',
     'Kavitha Rao',
-    'Sign in to view your live token',
-    'Verify your mobile number via OTP to see your booked token',
+    'Public Patient Tracker',
   ]) {
     assert.equal(
       statusSource.includes(forbidden),
       false,
-      `Forbidden demo or login-wall artifact "${forbidden}" found in /status page`
+      `Forbidden demo or public-unauthenticated artifact "${forbidden}" found in /status page`
     );
     assert.equal(
       clientSource.includes(forbidden),
       false,
-      `Forbidden demo or login-wall artifact "${forbidden}" found in PatientStatusClient.tsx`
+      `Forbidden demo or public-unauthenticated artifact "${forbidden}" found in PatientStatusClient.tsx`
     );
   }
 
   for (const required of [
-    'Live Token Status',
-    'Public Patient Tracker',
+    'Sign in to access My Queue',
+    'Sign In with Mobile OTP',
+    '/login?next=',
+    'Patient account required for My Queue',
+    'Authenticated Patient Queue',
+    'isPatientAccountRole',
+    'confirmedPatientPhone',
+    'mergeGuestBookings',
     'Live Clinic Boards',
     'Track My Token',
     'Clinics &amp; Doctors',
@@ -249,7 +254,7 @@ test('/status page and client contain zero demo fixtures or login wall', () => {
     assert.equal(
       clientSource.includes(required),
       true,
-      `Expected v1 public queue feature "${required}" in PatientStatusClient.tsx`
+      `Expected authenticated patient queue feature "${required}" in PatientStatusClient.tsx`
     );
   }
 });
