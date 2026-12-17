@@ -16,7 +16,6 @@ import { getUserMobileDisplay } from '@/lib/navigation/nav-config';
 import { dataService } from '@/lib/services/dataService';
 import { getSupabaseClient } from '@/lib/supabase/client';
 import { formatRoleLabel, isDashboardRole, type Profile } from '@/types/database';
-import { PublicNavbar } from '@/components/layout/PublicNavbar';
 import { PublicFooter } from '@/components/layout/PublicFooter';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -123,8 +122,7 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#EEF2F6]">
-      <PublicNavbar />
+    <div className="flex flex-1 flex-col bg-[#EEF2F6]">
 
       <main className="flex-1 mx-auto max-w-3xl w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-12 space-y-6">
         {loading ? (

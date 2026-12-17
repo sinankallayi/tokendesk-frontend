@@ -16,14 +16,7 @@ export function Skeleton({
 
 export function PublicPageSkeleton({ cards = 2 }: { cards?: number }) {
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC]" role="status" aria-label="Loading page">
-      <div className="h-16 border-b border-slate-200/80 bg-white px-4 sm:px-6 lg:px-8">
-        <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between">
-          <Skeleton className="h-8 w-32" />
-          <Skeleton className="hidden h-8 w-64 md:block" />
-          <Skeleton className="h-9 w-24 rounded-xl" />
-        </div>
-      </div>
+    <div className="flex flex-1 flex-col bg-[#F8FAFC]" role="status" aria-label="Loading page">
       <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-8 sm:px-6 lg:px-8 sm:py-12">
         <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6">
           <Skeleton className="h-4 w-36" />

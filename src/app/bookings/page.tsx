@@ -39,7 +39,6 @@ import {
   type PatientBookingSummary,
 } from '@/lib/bookings/patient-queue';
 import { formatTime12h } from '@/lib/utils';
-import { PublicNavbar } from '@/components/layout/PublicNavbar';
 import { PublicFooter } from '@/components/layout/PublicFooter';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -232,8 +231,7 @@ function BookingHistory({
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#EEF2F6]">
-      <PublicNavbar />
+    <div className="flex flex-1 flex-col bg-[#EEF2F6]">
 
       <main className="flex-1 mx-auto max-w-6xl w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-12 space-y-6">
         <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">

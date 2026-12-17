@@ -28,7 +28,6 @@ import {
   Users,
 } from 'lucide-react';
 import { PublicFooter } from '@/components/layout/PublicFooter';
-import { PublicNavbar } from '@/components/layout/PublicNavbar';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -2188,8 +2187,7 @@ function BookTokenContent() {
 
 export default function BookTokenPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-[#EEF2F6]">
-      <PublicNavbar />
+    <div className="flex flex-1 flex-col bg-[#EEF2F6]">
       <Suspense
         fallback={
           <main className="flex-1 mx-auto w-full max-w-[1440px] px-4 py-10 sm:px-6 lg:px-8 xl:px-10">

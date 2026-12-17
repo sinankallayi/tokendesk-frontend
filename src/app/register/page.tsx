@@ -1,12 +1,10 @@
 import React, { Suspense } from 'react';
-import { PublicNavbar } from '@/components/layout/PublicNavbar';
 import { OtpAuthScreen } from '@/components/auth/OtpAuthScreen';
 import { FormPanelSkeleton } from '@/components/ui/Skeleton';
 
 export default function RegisterPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-[#EEF2F6]">
-      <PublicNavbar />
+    <div className="flex flex-1 flex-col bg-[#EEF2F6]">
       <Suspense
         fallback={<div className="flex flex-1 items-center justify-center p-6"><FormPanelSkeleton /></div>}
       >

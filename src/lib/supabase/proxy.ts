@@ -100,22 +100,18 @@ export async function updateSession(request: NextRequest) {
       pathname === '/clinic-status')
   ) {
     try {
-      const { data: profileRow, error: profileError } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', claimsUserId)
-        .single();
+      // Both reads are scoped by the signed-in session and can run concurrently.
+      const [{ data: profileRow, error: profileError }, { data: applicantApps }] =
+        await Promise.all([
+          supabase.from('profiles').select('role').eq('id', claimsUserId).single(),
+          supabase.from('clinic_applications').select('id').limit(1),
+        ]);
 
       if (!profileError && profileRow) {
-        let hasClinicApplication = false;
-        if (profileRow.role !== 'super_admin' && !isDashboardRole(profileRow.role)) {
-          const { data: applicantApps } = await supabase
-            .from('clinic_applications')
-            .select('id')
-            .limit(1);
-          hasClinicApplication =
-            Array.isArray(applicantApps) && applicantApps.length > 0;
-        }
+        const hasClinicApplication =
+          profileRow.role !== 'super_admin' &&
+          !isDashboardRole(profileRow.role) &&
+          Array.isArray(applicantApps) && applicantApps.length > 0;
 
         let redirectTarget: string | null = null;
 

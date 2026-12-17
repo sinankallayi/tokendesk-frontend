@@ -27,7 +27,6 @@ import { resolvePostOtpRedirect } from '@/lib/auth/redirect';
 import { getRegisterClinicHref } from '@/lib/clinics/clinic-approval';
 import { dataService } from '@/lib/services/dataService';
 import { isDashboardRole } from '@/types/database';
-import { PublicNavbar } from '@/components/layout/PublicNavbar';
 import { PublicFooter } from '@/components/layout/PublicFooter';
 import { LiveQueueHeroWidget } from '@/components/landing/LiveQueueHeroWidget';
 import { Badge } from '@/components/ui/Badge';
@@ -283,8 +282,7 @@ export default function LandingPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#EEF2F6]">
-      <PublicNavbar />
+    <div className="flex flex-1 flex-col bg-[#EEF2F6]">
 
       <main className="flex-1">
         {/* Hero Section on soft clinical mist gradient */}

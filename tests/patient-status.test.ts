@@ -358,8 +358,11 @@ test('/book page removes forced login wall and supports multi-patient booking on
     );
   }
 
+  const layout = fs.readFileSync(path.resolve(process.cwd(), 'src/app/layout.tsx'), 'utf8');
+  assert.match(layout, /<PublicNavbar \/>\s*\{children\}/);
+  assert.doesNotMatch(bookSource, /<PublicNavbar/);
+
   for (const requiredUi of [
-    '<PublicNavbar',
     '<PublicFooter',
     'Myself',
     'Others',

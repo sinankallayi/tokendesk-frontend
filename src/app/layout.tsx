@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { DM_Sans, IBM_Plex_Mono, Manrope } from 'next/font/google';
 import { AppStateProvider } from '@/context/AppStateContext';
 import { ToastProvider } from '@/components/ui/ToastProvider';
+import { PublicNavbar } from '@/components/layout/PublicNavbar';
 import './globals.css';
 
 const dmSans = DM_Sans({
@@ -43,11 +44,15 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-scroll-behavior="smooth"
       className={`${dmSans.variable} ${manrope.variable} ${ibmPlexMono.variable} h-full`}
     >
       <body className="min-h-full flex flex-col overflow-x-clip bg-[#EEF2F6] text-slate-900 antialiased">
         <ToastProvider>
-          <AppStateProvider>{children}</AppStateProvider>
+          <AppStateProvider>
+            <PublicNavbar />
+            {children}
+          </AppStateProvider>
         </ToastProvider>
       </body>
     </html>

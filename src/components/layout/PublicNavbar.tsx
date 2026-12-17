@@ -26,7 +26,6 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/ToastProvider';
 import { cn } from '@/lib/utils';
-import type { Profile } from '@/types/database';
 
 function isNavItemActive(href: string, pathname: string): boolean {
   if (href === '/') return pathname === '/';
@@ -35,8 +34,17 @@ function isNavItemActive(href: string, pathname: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | null }) {
+const publicPaths = new Set([
+  '/', '/book', '/bookings', '/status', '/profile',
+  '/login', '/register', '/clinic-status', '/register-clinic',
+]);
+
+export function PublicNavbar() {
   const pathname = usePathname();
+  return publicPaths.has(pathname) ? <NavbarContent pathname={pathname} /> : null;
+}
+
+function NavbarContent({ pathname }: { pathname: string }) {
   const router = useRouter();
   const { currentUser, isHydrated, logoutUser } = useAppState();
   const { showToast } = useToast();
@@ -45,7 +53,8 @@ export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | n
   const [loggingOut, setLoggingOut] = useState(false);
 
   const isAuthRoute = pathname === '/login' || pathname === '/register';
-  const activeUser = isAuthRoute ? null : isHydrated ? currentUser : initialUser;
+  const activeUser = isAuthRoute ? null : currentUser;
+  const authPending = !isAuthRoute && !isHydrated;
   const viewerKind = resolveNavViewerKind(activeUser);
   const navItems = getPrimaryNavItems(viewerKind);
   const isClinicUser = isClinicPortalViewer(viewerKind);
@@ -83,11 +92,13 @@ export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | n
       if (typeof window !== 'undefined') {
         window.location.replace('/login');
       }
+    } finally {
+      setLoggingOut(false);
     }
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
+    <header className="sticky top-0 z-40 shrink-0 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
       <div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8">
         <div className="flex md:grid md:grid-cols-[1fr_auto_1fr] h-16 items-center justify-between gap-4">
           <div className="flex items-center justify-self-start">
@@ -104,6 +115,7 @@ export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | n
                 return (
                   <Link
                     key={item.id}
+                    aria-current={active ? 'page' : undefined}
                     href={item.href}
                     className={cn(
                       'px-2.5 lg:px-3.5 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-colors whitespace-nowrap',
@@ -122,7 +134,7 @@ export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | n
           )}
 
           <div className="hidden md:flex items-center justify-self-end gap-2.5">
-            {activeUser ? (
+            {authPending ? null : activeUser ? (
               isClinicRole ? (
                 <>
                   <Link href={portalHref}>
@@ -222,6 +234,7 @@ export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | n
             return (
               <Link
                 key={item.id}
+                aria-current={active ? 'page' : undefined}
                 href={item.href}
                 onClick={() => setMobileOpen(false)}
                 className={cn(
@@ -236,7 +249,7 @@ export function PublicNavbar({ initialUser = null }: { initialUser?: Profile | n
             );
           })}
 
-          {activeUser ? (
+          {authPending ? null : activeUser ? (
             <div className="pt-2 border-t border-slate-100 space-y-2">
               {isClinicUser && (
                 <Link

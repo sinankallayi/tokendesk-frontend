@@ -37,7 +37,6 @@ import {
 import { dataService } from '@/lib/services/dataService';
 import { isDashboardRole } from '@/types/database';
 import { OtpInput } from '@/components/auth/OtpInput';
-import { PublicNavbar } from '@/components/layout/PublicNavbar';
 import { PublicFooter } from '@/components/layout/PublicFooter';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -462,8 +461,7 @@ function ClinicStatusContent() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#EEF2F6]">
-      <PublicNavbar />
+    <div className="flex flex-1 flex-col bg-[#EEF2F6]">
 
       <main className="flex-1 mx-auto max-w-4xl w-full px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

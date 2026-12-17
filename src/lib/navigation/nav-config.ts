@@ -46,14 +46,6 @@ export function isClinicPortalViewer(kind: NavViewerKind): boolean {
 }
 
 export function getPrimaryNavItems(kind: NavViewerKind): NavItem[] {
-  if (kind === 'patient') {
-    return [
-      { id: 'home', href: '/', label: 'Home' },
-      { id: 'book', href: '/book', label: 'Book Token' },
-      { id: 'status', href: '/status', label: 'My Queue' },
-    ];
-  }
-
   if (kind === 'doctor' || kind === 'clinic_owner') {
     return [];
   }
@@ -65,11 +57,9 @@ export function getPrimaryNavItems(kind: NavViewerKind): NavItem[] {
     ];
   }
 
-  // Unauthenticated visitor
   return [
     { id: 'home', href: '/', label: 'Home' },
     { id: 'book', href: '/book', label: 'Book Token' },
-    { id: 'status', href: '/status', label: 'My Queue' },
   ];
 }
 
