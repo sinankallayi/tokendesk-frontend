@@ -115,6 +115,32 @@ test('no verified number or no matching passes leaves the history empty without 
   assert.equal(fetch.mock.callCount(), 0);
 });
 
+test('switching numbers on one browser keeps guest bookings private until the booking number signs in', async (t) => {
+  const passes = [pass('guest-visit', '+91 10000 00001')];
+  const lookup = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ queue: { ...accountBooking, booking_id: 'guest-visit' } })
+  );
+  const signIn = (id: string, phone: string) => confirmedPatientPhone(
+    { id, phone, phone_confirmed_at: '2026-12-16' },
+    { id, role: 'user' }
+  );
+  const other = signIn('other', '911000000002');
+  const bookingOwner = signIn('owner', '911000000001');
+
+  const first = await mergeGuestBookings([], other, passes);
+  assert.deepEqual(first.bookings, []);
+  assert.equal(lookup.mock.callCount(), 0);
+
+  const switched = await mergeGuestBookings([], bookingOwner, passes);
+  assert.deepEqual([...switched.guestIds], ['guest-visit']);
+  assert.equal(lookup.mock.callCount(), 1);
+
+  const returned = await mergeGuestBookings([accountBooking], other, passes);
+  assert.deepEqual(returned.bookings, [accountBooking]);
+  assert.equal(returned.guestQueuesById.size, 0);
+  assert.equal(lookup.mock.callCount(), 1);
+});
+
 test('a new patient with no account bookings sees their existing passes from this browser', async (t) => {
   const store = new Map<string, string>();
   Object.defineProperty(globalThis, 'window', {

@@ -1016,6 +1016,23 @@ function BookTokenContent() {
                 <div className="absolute -right-9 -top-3 h-6 w-6 rounded-full bg-[#EEF2F6] border border-slate-200" />
               </div>
 
+              {!currentUser && (
+                <div className="mb-5 flex items-start gap-3 rounded-2xl bg-teal-50 p-4 text-sm text-teal-950">
+                  <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-teal-700" />
+                  <div>
+                    <p className="font-bold">Find this guest booking later</p>
+                    <p className="mt-1 leading-relaxed">
+                      Sign in on this browser with the number ending in{' '}
+                      <strong>{latestPass.patientPhone.slice(-4)}</strong>. Keep a copy of your
+                      booking reference in case you clear your browser data.
+                    </p>
+                    <Link href="/login?next=/bookings" className="mt-2 inline-flex items-center gap-1 font-bold text-teal-800 hover:underline">
+                      Sign in to view bookings <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  </div>
+                </div>
+              )}
+
               {/* Reference & Actions */}
               <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-xs text-slate-500">
@@ -1825,7 +1842,9 @@ function BookTokenContent() {
                       </div>
                     </div>
                     <p className="text-xs text-slate-500">
-                      Enter your mobile number first — then choose Myself or Others to book with the same number.
+                      {currentUser
+                        ? 'Choose Myself or Others to book with this number.'
+                        : 'Use the mobile number you’ll sign in with to see this guest booking in My Bookings.'}
                     </p>
                   </div>
 

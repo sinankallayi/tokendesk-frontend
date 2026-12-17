@@ -1,19 +1,14 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { User } from '@supabase/supabase-js';
 import {
-  Activity,
   AlertTriangle,
   CalendarDays,
   CalendarPlus,
-  Clock,
   LogIn,
-  MapPin,
   RefreshCw,
-  Stethoscope,
-  XCircle,
 } from 'lucide-react';
 import { getSupabaseClient } from '@/lib/supabase/client';
 import { dataService } from '@/lib/services/dataService';
@@ -32,17 +27,15 @@ import {
   cancelMyBookingRequest,
   fetchMyBookings,
   formatTokenNumber,
-  LIVE_BOOKING_STATUS_META,
   loadGuestBookingPassesLocal,
   selectActiveBookings,
   selectPastBookings,
   type PatientBookingSummary,
 } from '@/lib/bookings/patient-queue';
-import { formatTime12h } from '@/lib/utils';
+import { ActiveTicket, PastVisit } from './BookingTicket';
 import { PublicFooter } from '@/components/layout/PublicFooter';
-import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import { Card, CardContent } from '@/components/ui/Card';
 import { useToast } from '@/components/ui/ToastProvider';
 import { BookingListSkeleton } from '@/components/ui/Skeleton';
 
@@ -169,6 +162,8 @@ function BookingHistory({
   confirmedPhone: string | null;
 }) {
   const { showToast } = useToast();
+  const [cancelTarget, setCancelTarget] = useState<PatientBookingSummary | null>(null);
+  const cancelDialog = useRef<HTMLDialogElement>(null);
   const [expired, setExpired] = useState(false);
   const authenticated = signedIn && isPatientUser && !expired;
   const [history, setHistory] = useState<PatientHistory>(() =>
@@ -210,6 +205,7 @@ function BookingHistory({
 
   const handleCancel = async (booking: PatientBookingSummary) => {
     if (cancellingId || guestIds.has(booking.booking_id)) return;
+    cancelDialog.current?.close();
     setCancellingId(booking.booking_id);
     try {
       await cancelMyBookingRequest(booking.booking_id);
@@ -233,36 +229,17 @@ function BookingHistory({
   return (
     <div className="flex flex-1 flex-col bg-[#EEF2F6]">
 
-      <main className="flex-1 mx-auto max-w-6xl w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-12 space-y-6">
-        <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <Badge variant="teal" dot>
-              Authenticated Patient History
-            </Badge>
-            <h1 className="mt-1.5 text-2xl font-extrabold text-slate-900 tracking-tight">
-              My Bookings
-            </h1>
-            <p className="text-sm text-slate-500 mt-0.5">
-              View your active and past OPD token reservations.
-            </p>
-          </div>
-
+      <main className="mx-auto w-full max-w-5xl flex-1 space-y-7 px-4 py-7 sm:px-6 sm:py-12 lg:px-8">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <h1 className="text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl">My Bookings</h1>
           {authenticated && (
-            <div className="w-full sm:w-auto grid grid-cols-1 min-[380px]:grid-cols-2 sm:flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                className="w-full sm:w-auto"
-                onClick={() => void load()}
-                disabled={loading}
-                leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-              >
+            <div className="flex items-center gap-2">
+              <Button variant="outline" onClick={() => void load()} disabled={loading || !!cancellingId || authChecking}
+                leftIcon={<RefreshCw className={loading ? 'h-4 w-4 motion-safe:animate-spin' : 'h-4 w-4'} />}>
                 Refresh
               </Button>
-              <Link href="/book" className="w-full sm:w-auto">
-                <Button size="sm" className="w-full sm:w-auto" leftIcon={<CalendarPlus className="h-3.5 w-3.5" />}>
-                  Book Doctor Token
-                </Button>
+              <Link href="/book" className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 text-sm font-bold text-white transition-colors hover:bg-teal-800 sm:min-h-10">
+                <CalendarPlus className="h-4 w-4" /> Book token
               </Link>
             </div>
           )}
@@ -281,8 +258,7 @@ function BookingHistory({
                   Sign in to view your bookings
                 </h2>
                 <p className="text-sm text-slate-500 max-w-md mx-auto">
-                  Authenticate with your mobile OTP to access your active and past
-                  clinic tokens.
+                  For a guest booking, sign in on the same browser with the mobile number you used to book.
                 </p>
               </div>
               <div className="flex flex-col sm:flex-row justify-center gap-3">
@@ -363,156 +339,65 @@ function BookingHistory({
           </p>
         )}
 
-        {!authChecking && authenticated && !loading && !error && bookings.length === 0 && !unavailableCount && (
-          <Card>
-            <CardContent className="p-8 sm:p-10 text-center space-y-4">
-              <CalendarDays className="h-9 w-9 text-teal-600 mx-auto" />
-              <div className="space-y-1.5">
-                <h2 className="text-xl font-bold text-slate-900">No bookings yet</h2>
-                <p className="text-sm text-slate-500 max-w-md mx-auto">
-                  You haven&apos;t reserved any clinic tokens yet. Book an appointment
-                  to track your live queue turn.
-                </p>
-              </div>
-              <Link href="/book">
-                <Button leftIcon={<CalendarPlus className="h-4 w-4" />}>
-                  Book Doctor Token
-                </Button>
-              </Link>
-            </CardContent>
-          </Card>
-        )}
+        {!authChecking && authenticated && !loading && !error && (
+          <>
+            {bookings.length === 0 && !unavailableCount && (
+              <section className="rounded-3xl border border-slate-200 bg-white px-5 py-12 text-center shadow-sm shadow-slate-900/5">
+                <div className="mx-auto mb-5 grid h-16 w-16 place-items-center rounded-2xl bg-teal-50 text-teal-700 ring-8 ring-teal-50/50">
+                  <CalendarDays className="h-8 w-8" />
+                </div>
+                <h2 className="text-xl font-extrabold">No bookings on this account</h2>
+                <p className="mt-2 text-sm text-slate-600">Your active tokens and past visits will appear here.</p>
+              </section>
+            )}
 
-        {!authChecking && authenticated && !loading && !error && bookings.length > 0 && (
-          <div className="space-y-6">
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle>Active Bookings ({activeBookings.length})</CardTitle>
-                <Link href="/status">
-                  <Button variant="ghost" size="sm" leftIcon={<Activity className="h-3.5 w-3.5" />}>
-                    Open My Queue
-                  </Button>
-                </Link>
-              </CardHeader>
-              <CardContent className="divide-y divide-slate-100 p-0">
-                {activeBookings.length === 0 ? (
-                  <div className="p-6 text-center space-y-3">
-                    <p className="text-sm text-slate-500">
-                      No active bookings in the live queue right now.
-                    </p>
-                    <Link href="/book">
-                      <Button size="sm">Book Doctor Token</Button>
-                    </Link>
-                  </div>
-                ) : (
-                  activeBookings.map((b) => {
-                    const meta = LIVE_BOOKING_STATUS_META[b.booking_status];
-                    return (
-                      <div
-                        key={b.booking_id}
-                        className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
-                      >
-                        <div className="space-y-1.5 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono-token font-extrabold rounded-lg bg-teal-600 text-white px-2.5 py-1 text-xs">
-                              {formatTokenNumber(b.token_number)}
-                            </span>
-                            <Badge variant={meta.variant}>{meta.label}</Badge>
-                            {guestIds.has(b.booking_id) && <Badge>Guest · this browser</Badge>}
-                            <span className="text-xs font-semibold text-slate-700">
-                              {b.patient_name}
-                            </span>
-                          </div>
-                          <p className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                            <Stethoscope className="h-4 w-4 text-teal-600 shrink-0" />
-                            <span>{b.doctor_name ?? 'Doctor'}</span>
-                            {b.doctor_specialization && (
-                              <span className="text-xs font-medium text-teal-700">
-                                · {b.doctor_specialization}
-                              </span>
-                            )}
-                          </p>
-                          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                            <span className="inline-flex items-center gap-1">
-                              <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                              {b.clinic_name ?? 'Clinic'}
-                            </span>
-                            {b.session_date && (
-                              <span className="inline-flex items-center gap-1">
-                                <Clock className="h-3.5 w-3.5 text-slate-400" />
-                                {b.session_date}
-                                {b.start_time && b.end_time
-                                  ? ` · ${formatTime12h(b.start_time)} – ${formatTime12h(b.end_time)}`
-                                  : ''}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="w-full md:w-auto flex flex-wrap items-center gap-2 shrink-0">
-                          <Link href={`/status?booking=${b.booking_id}`} className="flex-1 md:flex-initial">
-                            <Button size="sm" className="w-full md:w-auto" leftIcon={<Activity className="h-3.5 w-3.5" />}>
-                              Track Queue
-                            </Button>
-                          </Link>
-                          {!guestIds.has(b.booking_id) && ['booked', 'waiting'].includes(b.booking_status) && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              isLoading={cancellingId === b.booking_id}
-                              onClick={() => void handleCancel(b)}
-                              leftIcon={<XCircle className="h-3.5 w-3.5 text-rose-600" />}
-                              className="flex-1 md:flex-initial text-rose-600 border-rose-200 hover:bg-rose-50"
-                            >
-                              Cancel
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </CardContent>
-            </Card>
+            {activeBookings.length > 0 && (
+              <section className="space-y-4" aria-labelledby="active-visits">
+                <h2 id="active-visits" className="flex items-center gap-2 text-lg font-extrabold">
+                  Active bookings
+                  <span className="rounded-full bg-teal-100 px-2.5 py-0.5 text-sm text-teal-900">{activeBookings.length}</span>
+                </h2>
+                {activeBookings.map((booking) => (
+                  <ActiveTicket key={booking.booking_id} booking={booking}
+                    guest={guestIds.has(booking.booking_id)}
+                    cancelling={!!cancellingId}
+                    onCancel={() => {
+                      setCancelTarget(booking);
+                      cancelDialog.current?.showModal();
+                    }}
+                  />
+                ))}
+              </section>
+            )}
 
             {pastBookings.length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Past Bookings ({pastBookings.length})</CardTitle>
-                </CardHeader>
-                <CardContent className="divide-y divide-slate-100 p-0">
-                  {pastBookings.map((b) => {
-                    const meta = LIVE_BOOKING_STATUS_META[b.booking_status];
-                    return (
-                      <div
-                        key={b.booking_id}
-                        className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <span className="font-mono-token font-bold rounded-lg bg-slate-100 px-2.5 py-1 text-xs text-slate-800 shrink-0">
-                            {formatTokenNumber(b.token_number)}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="font-semibold text-slate-900 truncate">
-                              {b.doctor_name ?? 'Doctor'} · {b.clinic_name ?? 'Clinic'}
-                            </p>
-                            <p className="text-xs text-slate-500 truncate">
-                              {b.patient_name}
-                              {guestIds.has(b.booking_id) && ' · Guest on this browser'}
-                              {b.session_date ? ` · ${b.session_date}` : ''}
-                              {b.session_name ? ` · ${b.session_name}` : ''}
-                            </p>
-                          </div>
-                        </div>
-                        <Badge variant={meta.variant}>{meta.label}</Badge>
-                      </div>
-                    );
-                  })}
-                </CardContent>
-              </Card>
+              <section className="space-y-4" aria-labelledby="past-visits">
+                <h2 id="past-visits" className="flex items-center gap-2 text-lg font-extrabold">
+                  Past bookings
+                  <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-sm text-slate-700">{pastBookings.length}</span>
+                </h2>
+                <ul className="divide-y divide-slate-100 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm shadow-slate-900/5">
+                  {pastBookings.map((booking) => (
+                    <PastVisit key={booking.booking_id} booking={booking} guest={guestIds.has(booking.booking_id)} />
+                  ))}
+                </ul>
+              </section>
             )}
-          </div>
+          </>
         )}
+
+        <dialog ref={cancelDialog} aria-labelledby="cancel-title" onClose={() => setCancelTarget(null)}
+          className="m-auto w-[calc(100%-2rem)] max-w-md rounded-3xl bg-white p-6 text-slate-900 shadow-xl backdrop:bg-slate-950/50">
+          <h2 id="cancel-title" className="text-xl font-extrabold">Cancel token {formatTokenNumber(cancelTarget?.token_number)}?</h2>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600">
+            This will release the slot for {cancelTarget?.patient_name} at {cancelTarget?.clinic_name || 'the clinic'}. This cannot be undone.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-end gap-2">
+            <Button variant="outline" onClick={() => cancelDialog.current?.close()}>Keep booking</Button>
+            <Button variant="danger" disabled={!cancelTarget || loading || !authenticated}
+              onClick={() => cancelTarget && void handleCancel(cancelTarget)}>Cancel booking</Button>
+          </div>
+        </dialog>
       </main>
 
       <PublicFooter />
