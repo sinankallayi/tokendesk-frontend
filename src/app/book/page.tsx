@@ -923,7 +923,7 @@ function BookTokenContent() {
                   <p className="text-xs font-semibold uppercase tracking-wider text-teal-100">
                     TokenDesk Digital OPD Pass
                   </p>
-                  <h2 className="mt-0.5 text-lg sm:text-xl font-bold truncate">
+                  <h2 className="mt-0.5 text-lg sm:text-xl font-bold">
                     {formatSmartTitleCase(latestPass.clinic.name) || latestPass.clinic.name}
                   </h2>
                   {latestPass.clinic.city && (
@@ -1055,7 +1055,7 @@ function BookTokenContent() {
                     type="button"
                     variant="primary"
                     size="md"
-                    className="w-full min-[480px]:w-auto"
+                    className="h-auto min-h-11 w-full whitespace-normal px-3 py-2 text-center min-[480px]:w-auto"
                     leftIcon={<Users className="h-4 w-4" />}
                     onClick={handlePrepareAnotherPatientSameNumber}
                   >
@@ -1107,7 +1107,7 @@ function BookTokenContent() {
                     className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-[#F4F7FA] px-3.5 py-2.5"
                   >
                     <div className="min-w-0 pr-2">
-                      <p className="text-sm font-semibold text-slate-900 truncate">
+                      <p className="text-sm font-semibold text-slate-900">
                         {pass.patientName}
                       </p>
                       <p className="text-xs text-slate-500 truncate">
@@ -1181,7 +1181,7 @@ function BookTokenContent() {
                       }
                     }}
                     className={cn(
-                      'flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left transition-all',
+                      'flex h-full min-h-11 w-full items-center gap-1.5 rounded-xl px-2 py-2 text-left transition-colors sm:gap-2.5 sm:px-3',
                       isCurrent
                         ? 'bg-teal-600 text-white shadow-sm'
                         : isCompleted
@@ -1203,7 +1203,7 @@ function BookTokenContent() {
                     >
                       {isCompleted ? <Check className="h-3.5 w-3.5" /> : item.id}
                     </span>
-                    <span className="truncate text-xs sm:text-sm font-semibold">
+                    <span className="text-xs leading-tight md:text-sm font-semibold">
                       {item.label}
                     </span>
                   </button>
@@ -1330,7 +1330,7 @@ function BookTokenContent() {
                               )}
                             </div>
 
-                            <h3 className="mt-3.5 text-base font-bold text-slate-900 group-hover:text-teal-700 transition-colors truncate">
+                            <h3 className="mt-3.5 text-base font-bold text-slate-900 group-hover:text-teal-700 transition-colors">
                               {formatSmartTitleCase(clinic.name) || clinic.name}
                             </h3>
                             <p className="mt-1 flex items-start gap-1.5 text-xs text-slate-500 line-clamp-2">
@@ -1362,7 +1362,7 @@ function BookTokenContent() {
               <section className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm shadow-slate-900/[0.04] ring-1 ring-slate-900/[0.02] space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-teal-700 truncate">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
                       {formatSmartTitleCase(selectedClinic.name) || selectedClinic.name}
                     </p>
                     <h2 className="text-lg font-bold text-slate-900">
@@ -1458,10 +1458,10 @@ function BookTokenContent() {
                               {getInitials(doc.full_name)}
                             </div>
                             <div className="min-w-0 flex-1">
-                              <h3 className="truncate text-base font-bold text-slate-900 group-hover:text-teal-700 transition-colors">
+                              <h3 className="text-base font-bold text-slate-900 group-hover:text-teal-700 transition-colors">
                                 {formatDoctorDisplayName(doc.full_name)}
                               </h3>
-                              <p className="text-xs font-medium text-slate-500 truncate">
+                              <p className="text-xs font-medium text-slate-500">
                                 {doc.specialization
                                   ? formatSmartTitleCase(doc.specialization)
                                   : 'General Consultant'}
@@ -1518,10 +1518,10 @@ function BookTokenContent() {
                       {getInitials(selectedDoctor.full_name)}
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-medium text-slate-500 truncate">
+                      <p className="text-xs font-medium text-slate-500">
                         {formatSmartTitleCase(selectedClinic.name) || selectedClinic.name}
                       </p>
-                      <h2 className="text-lg font-bold text-slate-900 truncate">
+                      <h2 className="text-lg font-bold text-slate-900">
                         {formatDoctorDisplayName(selectedDoctor.full_name)}
                         {selectedDoctor.specialization && (
                           <span className="ml-2 text-sm font-medium text-teal-700">
@@ -1779,7 +1779,7 @@ function BookTokenContent() {
               <section className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm shadow-slate-900/[0.04] ring-1 ring-slate-900/[0.02] space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-teal-700 truncate">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
                       {formatDateFull(selectedSlot.sessionDate.date)} ·{' '}
                       {formatSmartTitleCase(selectedSlot.session.name) || selectedSlot.session.name}
                     </p>
@@ -1807,7 +1807,7 @@ function BookTokenContent() {
                       Mobile number
                       <span className="ml-0.5 text-rose-500">*</span>
                     </label>
-                    <div className="flex gap-2">
+                    <div className="flex flex-col min-[360px]:flex-row gap-2">
                       <select
                         aria-label="Country dialing code"
                         value={countryCode}
@@ -1816,7 +1816,7 @@ function BookTokenContent() {
                           setEditingSelfDetails(false);
                           setSubmitError(null);
                         }}
-                        className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+                        className="h-11 shrink-0 rounded-xl border border-slate-200 bg-white px-2 py-2 text-base sm:text-sm font-medium text-slate-700 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                       >
                         {COUNTRY_OPTIONS.map((opt) => (
                           <option key={opt.code} value={opt.code}>
@@ -1825,7 +1825,7 @@ function BookTokenContent() {
                         ))}
                       </select>
 
-                      <div className="flex-1">
+                      <div className="min-w-0 flex-1">
                         <Input
                           type="tel"
                           inputMode="tel"
@@ -2086,7 +2086,7 @@ function BookTokenContent() {
           </div>
 
           {/* Right Sticky Booking Summary Rail */}
-          <aside className="lg:col-span-4 xl:col-span-3 lg:sticky lg:top-24 space-y-4">
+          <aside className="lg:col-span-4 xl:col-span-3 lg:[@media(min-height:48rem)]:sticky lg:top-24 space-y-4">
             <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm shadow-slate-900/[0.04] ring-1 ring-slate-900/[0.02] space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h2 className="text-sm font-bold text-slate-900">
@@ -2100,7 +2100,7 @@ function BookTokenContent() {
                   <Building2 className="mt-0.5 h-4 w-4 shrink-0 text-teal-600" />
                   <div className="min-w-0">
                     <p className="text-xs text-slate-500">Clinic</p>
-                    <p className="font-semibold text-slate-900 truncate">
+                    <p className="font-semibold text-slate-900">
                       {selectedClinic
                         ? formatSmartTitleCase(selectedClinic.name) || selectedClinic.name
                         : 'Not selected yet'}
@@ -2112,7 +2112,7 @@ function BookTokenContent() {
                   <User className="mt-0.5 h-4 w-4 shrink-0 text-teal-600" />
                   <div className="min-w-0">
                     <p className="text-xs text-slate-500">Doctor</p>
-                    <p className="font-semibold text-slate-900 truncate">
+                    <p className="font-semibold text-slate-900">
                       {selectedDoctor
                         ? formatDoctorDisplayName(selectedDoctor.full_name)
                         : 'Not selected yet'}
@@ -2172,7 +2172,7 @@ function BookTokenContent() {
                       <p className="text-xs text-slate-500">
                         Patient ({bookingFor === 'other' ? 'Others' : 'Myself'})
                       </p>
-                      <p className="font-semibold text-slate-900 truncate">
+                      <p className="font-semibold text-slate-900">
                         {effectivePatientName.trim() ||
                           (isPhoneReady ? 'Enter patient name' : 'Enter mobile number')}
                       </p>

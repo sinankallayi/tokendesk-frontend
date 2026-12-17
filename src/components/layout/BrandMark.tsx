@@ -7,6 +7,7 @@ interface BrandMarkProps {
   size?: 'sm' | 'md';
   inverted?: boolean;
   compact?: boolean;
+  onClick?: () => void;
 }
 
 export function BrandMark({
@@ -14,6 +15,7 @@ export function BrandMark({
   size = 'md',
   inverted = false,
   compact = false,
+  onClick,
 }: BrandMarkProps) {
   const iconBox = size === 'sm' ? 'h-8 w-8 rounded-xl' : 'h-9 w-9 rounded-xl';
   const titleSize = size === 'sm' ? 'text-base' : 'text-lg';
@@ -21,9 +23,10 @@ export function BrandMark({
   return (
     <Link
       href={href}
+      onClick={onClick}
       title="TokenDesk"
       className={cn(
-        'inline-flex items-center group focus:outline-none',
+        'inline-flex items-center group focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-500',
         compact ? 'justify-center' : 'gap-2.5'
       )}
     >

@@ -464,7 +464,7 @@ function ClinicStatusContent() {
   return (
     <div className="flex flex-1 flex-col bg-[#EEF2F6]">
 
-      <main className="flex-1 mx-auto max-w-4xl w-full px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-6">
+      <main className="flex-1 mx-auto max-w-4xl w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-12 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <Badge variant="teal">Clinic Onboarding Review</Badge>
@@ -806,7 +806,7 @@ function ClinicStatusContent() {
                       <p className="text-xs font-bold uppercase tracking-wider text-teal-800">
                         Public Patient Booking URL
                       </p>
-                      <p className="font-mono-token text-xs text-teal-900 truncate mt-0.5">
+                      <p className="font-mono-token text-xs text-teal-900 mt-0.5 break-all">
                         /book?clinic={bookingTargetId}
                       </p>
                     </div>

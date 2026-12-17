@@ -158,7 +158,7 @@ export default function ProfilePage() {
         ) : (
           <Card>
             <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
+              <div className="flex min-w-0 items-center gap-3">
                 <span className="h-11 w-11 rounded-2xl bg-teal-600 text-white flex items-center justify-center shrink-0">
                   <User className="h-5 w-5" />
                 </span>
@@ -169,7 +169,7 @@ export default function ProfilePage() {
                   </p>
                 </div>
               </div>
-              <Badge variant="teal" dot>
+              <Badge variant="teal" dot className="w-fit shrink-0">
                 {formatRoleLabel(profile.role)}
               </Badge>
             </CardHeader>

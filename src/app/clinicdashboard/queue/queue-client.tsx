@@ -519,7 +519,7 @@ export default function ClinicQueueBookingsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap sm:gap-2.5 max-sm:[&_button]:w-full max-sm:[&>button:last-child]:col-span-2">
           <Button
             variant="outline"
             size="sm"
@@ -559,14 +559,14 @@ export default function ClinicQueueBookingsPage() {
       )}
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         <Card>
-          <CardContent className="p-4 sm:p-5">
+          <CardContent className="p-3 min-[380px]:p-4 sm:p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <span className="text-[11px] min-[380px]:text-xs font-semibold uppercase tracking-wide text-slate-500">
                 Total Booked
               </span>
-              <span className="rounded-xl bg-teal-50 p-2 text-teal-700">
+              <span className="max-[360px]:hidden rounded-xl bg-teal-50 p-2 text-teal-700">
                 <Ticket className="h-4 w-4" />
               </span>
             </div>
@@ -580,12 +580,12 @@ export default function ClinicQueueBookingsPage() {
         </Card>
 
         <Card>
-          <CardContent className="p-4 sm:p-5">
+          <CardContent className="p-3 min-[380px]:p-4 sm:p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <span className="text-[11px] min-[380px]:text-xs font-semibold uppercase tracking-wide text-slate-500">
                 Waiting / Booked
               </span>
-              <span className="rounded-xl bg-sky-50 p-2 text-sky-700">
+              <span className="max-[360px]:hidden rounded-xl bg-sky-50 p-2 text-sky-700">
                 <Users className="h-4 w-4" />
               </span>
             </div>
@@ -599,12 +599,12 @@ export default function ClinicQueueBookingsPage() {
         </Card>
 
         <Card>
-          <CardContent className="p-4 sm:p-5">
+          <CardContent className="p-3 min-[380px]:p-4 sm:p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <span className="text-[11px] min-[380px]:text-xs font-semibold uppercase tracking-wide text-slate-500">
                 In Consultation
               </span>
-              <span className="rounded-xl bg-amber-50 p-2 text-amber-700">
+              <span className="max-[360px]:hidden rounded-xl bg-amber-50 p-2 text-amber-700">
                 <Radio className="h-4 w-4" />
               </span>
             </div>
@@ -616,12 +616,12 @@ export default function ClinicQueueBookingsPage() {
         </Card>
 
         <Card>
-          <CardContent className="p-4 sm:p-5">
+          <CardContent className="p-3 min-[380px]:p-4 sm:p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <span className="text-[11px] min-[380px]:text-xs font-semibold uppercase tracking-wide text-slate-500">
                 Completed
               </span>
-              <span className="rounded-xl bg-emerald-50 p-2 text-emerald-700">
+              <span className="max-[360px]:hidden rounded-xl bg-emerald-50 p-2 text-emerald-700">
                 <CheckCircle2 className="h-4 w-4" />
               </span>
             </div>
@@ -714,7 +714,7 @@ export default function ClinicQueueBookingsPage() {
           </div>
 
           {/* Row 2: Doctor Filter Pills */}
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 border-t border-slate-100 pt-3">
+          <div className="flex max-h-44 flex-wrap items-center gap-2 overflow-y-auto pb-1 border-t border-slate-100 pt-3">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 shrink-0 mr-1">
               <Stethoscope className="h-3.5 w-3.5" />
               Doctor:
@@ -722,7 +722,7 @@ export default function ClinicQueueBookingsPage() {
             <button
               type="button"
               onClick={() => setSelectedDoctorFilter('all')}
-              className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+              className={`shrink-0 pointer-coarse:min-h-10 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
                 selectedDoctorFilter === 'all'
                   ? 'border-slate-900 bg-slate-900 text-white'
                   : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -744,14 +744,14 @@ export default function ClinicQueueBookingsPage() {
                   key={doc.id}
                   type="button"
                   onClick={() => setSelectedDoctorFilter(doc.id)}
-                  className={`shrink-0 inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`max-w-full shrink-0 pointer-coarse:min-h-10 inline-flex text-left items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                     selected
                       ? 'border-slate-900 bg-slate-900 text-white'
                       : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                   }`}
                 >
                   <span
-                    className={`h-5 w-5 rounded-md text-[10px] font-bold text-white flex items-center justify-center ${avatarBg}`}
+                    className={`h-5 w-5 shrink-0 rounded-md text-[10px] font-bold text-white flex items-center justify-center ${avatarBg}`}
                   >
                     {getInitials(doc.full_name)}
                   </span>
@@ -771,8 +771,8 @@ export default function ClinicQueueBookingsPage() {
           </div>
 
           {/* Row 3: Status Pills + Search + View Switch */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-t border-slate-100 pt-3">
-            <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 md:pb-0">
+          <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-3 border-t border-slate-100 pt-3">
+            <div className="flex flex-wrap gap-1.5 pb-1 md:pb-0">
               {(
                 [
                   { key: 'all', label: 'All' },
@@ -788,7 +788,7 @@ export default function ClinicQueueBookingsPage() {
                   key={pill.key}
                   type="button"
                   onClick={() => setStatusFilter(pill.key)}
-                  className={`shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition-colors cursor-pointer ${
+                  className={`shrink-0 pointer-coarse:min-h-10 rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition-colors cursor-pointer ${
                     statusFilter === pill.key
                       ? 'bg-teal-50 text-teal-800 border-teal-200'
                       : 'text-slate-600 hover:bg-slate-100 border-transparent'
@@ -799,14 +799,14 @@ export default function ClinicQueueBookingsPage() {
               ))}
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full md:w-auto">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full 2xl:w-auto 2xl:shrink-0">
               <div className="relative flex-1 sm:w-64">
                 <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search patient, mobile, doctor, token..."
+                  placeholder="Search patients or tokens..."
                   className="h-10 sm:h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-base sm:text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:bg-white focus:outline-none"
                 />
               </div>
@@ -815,7 +815,7 @@ export default function ClinicQueueBookingsPage() {
                 <button
                   type="button"
                   onClick={() => setViewMode('grouped')}
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${
+                  className={`inline-flex pointer-coarse:min-h-10 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${
                     viewMode === 'grouped'
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-500 hover:text-slate-800'
@@ -827,7 +827,7 @@ export default function ClinicQueueBookingsPage() {
                 <button
                   type="button"
                   onClick={() => setViewMode('table')}
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${
+                  className={`inline-flex pointer-coarse:min-h-10 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${
                     viewMode === 'table'
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-500 hover:text-slate-800'
@@ -927,10 +927,10 @@ export default function ClinicQueueBookingsPage() {
                       {getInitials(group.doctorName)}
                     </span>
                     <div className="min-w-0">
-                      <CardTitle className="truncate">
+                      <CardTitle>
                         {group.doctorName}
                       </CardTitle>
-                      <p className="text-xs text-slate-500 truncate mt-0.5">
+                      <p className="text-xs text-slate-500 mt-0.5">
                         {[group.doctorSpecialization, group.doctorRoom]
                           .filter(Boolean)
                           .join(' · ')}
@@ -1104,12 +1104,12 @@ export default function ClinicQueueBookingsPage() {
                               BOOKING_TYPE_META[booking.booking_type];
                             return (
                               <div key={booking.id} className="p-4 space-y-2.5">
-                                <div className="flex items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
                                   <div className="flex items-center gap-2 min-w-0">
                                     <span className="font-mono-token font-bold text-slate-900 bg-slate-100 rounded-lg px-2.5 py-1 text-xs shrink-0">
                                       {formatTokenNum(booking.token_number)}
                                     </span>
-                                    <span className="text-sm font-bold text-slate-900 truncate">
+                                    <span className="text-sm font-bold text-slate-900">
                                       {booking.patient_name ?? 'Patient'}
                                     </span>
                                   </div>
@@ -1233,12 +1233,12 @@ export default function ClinicQueueBookingsPage() {
                 BOOKING_STATUS_META[row.booking.booking_status];
               return (
                 <div key={row.booking.id} className="p-4 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="font-mono-token font-bold text-slate-900 bg-slate-100 rounded-lg px-2.5 py-1 text-xs shrink-0">
                         {formatTokenNum(row.booking.token_number)}
                       </span>
-                      <span className="text-sm font-bold text-slate-900 truncate">
+                      <span className="text-sm font-bold text-slate-900">
                         {row.booking.patient_name ?? 'Patient'}
                       </span>
                     </div>

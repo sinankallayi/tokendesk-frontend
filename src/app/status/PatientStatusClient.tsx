@@ -1447,7 +1447,7 @@ function PatientStatusContent({
           <div
             role="tablist"
             aria-label="Queue tracker mode"
-            className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-center rounded-2xl bg-[#E9EFF4] p-1 border border-slate-200/70 self-start lg:self-auto"
+            className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-stretch rounded-2xl bg-[#E9EFF4] p-1 border border-slate-200/70 self-start lg:self-auto"
           >
             <button
               type="button"
@@ -1458,13 +1458,13 @@ function PatientStatusContent({
                 setViewMode('board');
                 setQueueError(null);
               }}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2 sm:px-3.5 py-2 text-[11px] min-[375px]:text-xs sm:text-sm font-semibold whitespace-nowrap transition-all cursor-pointer ${
+              className={`inline-flex min-h-11 items-center justify-center gap-1 min-[390px]:gap-1.5 rounded-xl px-1 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold leading-tight sm:whitespace-nowrap transition-colors cursor-pointer ${
                 activeTab === 'boards'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Building2 className="h-3.5 w-3.5 text-teal-600 shrink-0" />
+              <Building2 className="hidden min-[400px]:block h-3.5 w-3.5 text-teal-600 shrink-0" />
               Live Clinic Boards
             </button>
             <button
@@ -1477,13 +1477,13 @@ function PatientStatusContent({
                   setViewMode('personal');
                 }
               }}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2 sm:px-3.5 py-2 text-[11px] min-[375px]:text-xs sm:text-sm font-semibold whitespace-nowrap transition-all cursor-pointer ${
+              className={`inline-flex min-h-11 items-center justify-center gap-1 min-[390px]:gap-1.5 rounded-xl px-1 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold leading-tight sm:whitespace-nowrap transition-colors cursor-pointer ${
                 activeTab === 'track'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Ticket className="h-3.5 w-3.5 text-teal-600 shrink-0" />
+              <Ticket className="hidden min-[400px]:block h-3.5 w-3.5 text-teal-600 shrink-0" />
               Track My Token
               {personalTokenChips.length > 0 && (
                 <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-teal-600 px-1.5 text-[10px] font-bold text-white">
@@ -1878,7 +1878,7 @@ function PatientStatusContent({
                       <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                         Visit Progress
                       </p>
-                      <div className="grid grid-cols-4 gap-2">
+                      <div className="grid grid-cols-4 gap-1 sm:gap-2">
                         {PROGRESS_STAGES.map((stage) => {
                           const reached = stage.reachedOn.includes(
                             liveQueue.booking_status
@@ -1903,7 +1903,7 @@ function PatientStatusContent({
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100">
+                    <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-slate-100 [&_button]:w-full sm:[&_button]:w-auto">
                       <Button
                         size="sm"
                         variant="outline"
@@ -1947,7 +1947,7 @@ function PatientStatusContent({
                           <Button
                             size="sm"
                             variant="ghost"
-                            className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 ml-auto"
+                            className="col-span-2 text-rose-600 hover:bg-rose-50 hover:text-rose-700 sm:ml-auto"
                             leftIcon={<XCircle className="h-3.5 w-3.5" />}
                             onClick={() => setCancelModalOpen(true)}
                           >
@@ -1972,23 +1972,23 @@ function PatientStatusContent({
                         {getInitials(liveQueue.doctor_name ?? 'DR')}
                       </span>
                       <div className="min-w-0">
-                        <p className="text-base font-bold text-slate-900 truncate">
+                        <p className="text-base font-bold text-slate-900">
                           {formatDoctorDisplayName(liveQueue.doctor_name)}
                         </p>
                         {liveQueue.doctor_specialization && (
-                          <p className="text-xs font-semibold text-teal-700 flex items-center gap-1 truncate">
+                          <p className="text-xs font-semibold text-teal-700 flex items-start gap-1">
                             <Stethoscope className="h-3.5 w-3.5 shrink-0" />
                             {formatSmartTitleCase(liveQueue.doctor_specialization)}
                           </p>
                         )}
-                        <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5 truncate">
+                        <p className="text-xs text-slate-500 flex items-start gap-1 mt-0.5">
                           <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                           {formatSmartTitleCase(liveQueue.clinic_name) || 'Clinic'}
                         </p>
                       </div>
                     </div>
 
-                    <div className="text-left sm:text-right text-xs text-slate-500 shrink-0">
+                    <div className="text-left sm:text-right text-xs text-slate-500 sm:max-w-[45%]">
                       <p className="font-semibold text-slate-800">
                         {formatSmartTitleCase(liveQueue.session_name) || 'OPD Session'}
                       </p>
@@ -2188,7 +2188,7 @@ function PatientStatusContent({
                         );
                       })()}
 
-                      <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100">
+                      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-slate-100 [&_button]:w-full sm:[&_button]:w-auto">
                         <Link
                           href={`/book?clinic=${encodeURIComponent(selectedSession.clinicId)}`}
                         >
@@ -2231,23 +2231,23 @@ function PatientStatusContent({
                           {getInitials(selectedSession.doctorName)}
                         </span>
                         <div className="min-w-0">
-                          <p className="text-base font-bold text-slate-900 truncate">
+                          <p className="text-base font-bold text-slate-900">
                             {formatDoctorDisplayName(selectedSession.doctorName)}
                           </p>
                           {selectedSession.doctorSpecialization && (
-                            <p className="text-xs font-semibold text-teal-700 flex items-center gap-1 truncate">
+                            <p className="text-xs font-semibold text-teal-700 flex items-start gap-1">
                               <Stethoscope className="h-3.5 w-3.5 shrink-0" />
                               {selectedSession.doctorSpecialization}
                             </p>
                           )}
-                          <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5 truncate">
+                          <p className="text-xs text-slate-500 flex items-start gap-1 mt-0.5">
                             <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                             {selectedSession.clinicName} · {selectedSession.clinicLocation}
                           </p>
                         </div>
                       </div>
 
-                      <div className="text-left sm:text-right text-xs text-slate-500 shrink-0">
+                      <div className="text-left sm:text-right text-xs text-slate-500 sm:max-w-[45%]">
                         <p className="font-semibold text-slate-800">
                           {selectedSession.sessionName}
                         </p>
@@ -2268,7 +2268,7 @@ function PatientStatusContent({
           <div className="lg:col-span-5 space-y-5">
             {showPersonalView && (
               <Card>
-                <CardHeader className="flex flex-row items-center justify-between gap-2">
+                <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
                   <div>
                     <CardTitle>Your Booking Summary</CardTitle>
                     <p className="text-xs text-slate-500 mt-0.5">
@@ -2288,7 +2288,7 @@ function PatientStatusContent({
                 <CardContent className="p-5 space-y-4">
                   <dl className="divide-y divide-slate-100 text-sm">
                     <div className="py-2 flex items-center justify-between gap-3">
-                      <dt className="text-slate-500">Patient</dt>
+                      <dt className="shrink-0 text-slate-500">Patient</dt>
                       <dd className="font-semibold text-slate-900 text-right">
                         {liveQueue.patient_name}
                       </dd>
@@ -2608,7 +2608,7 @@ function PatientStatusContent({
                             </p>
                           </div>
                         </div>
-                        <Badge variant={meta.variant}>{meta.label}</Badge>
+                        <Badge className="w-fit" variant={meta.variant}>{meta.label}</Badge>
                       </div>
                     );
                   })}

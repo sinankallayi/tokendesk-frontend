@@ -57,12 +57,12 @@ export function ActiveTicket({
             )}
           </div>
           <p className="flex flex-wrap items-center gap-2">
-            <UserRound />{b.patient_name}
+            <UserRound /><span className="min-w-0 flex-1">{b.patient_name}</span>
             {guest && <Badge>Guest · this browser</Badge>}
           </p>
         </div>
       </div>
-      <div className="flex w-full items-center gap-3 border-t border-dashed border-slate-200 p-4 sm:mx-5 sm:px-0 lg:mx-0 lg:my-5 lg:w-auto lg:flex-col lg:justify-center lg:border-t-0 lg:border-l lg:px-6">
+      <div className="flex w-full items-center gap-3 border-t border-dashed border-slate-200 p-4 sm:mx-5 sm:w-[calc(100%-2.5rem)] sm:px-0 lg:mx-0 lg:my-5 lg:w-auto lg:flex-col lg:justify-center lg:border-t-0 lg:border-l lg:px-6">
         <Link href={'/status?booking=' + encodeURIComponent(b.booking_id)}
           className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 text-sm font-bold text-white transition-colors hover:bg-teal-800 lg:flex-none">
           <Activity className="h-4 w-4" /> Track queue

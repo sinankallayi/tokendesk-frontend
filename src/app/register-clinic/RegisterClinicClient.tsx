@@ -465,7 +465,7 @@ export default function RegisterClinicClient({
     <main className="flex-1 mx-auto max-w-6xl w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-10 lg:py-14">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
         {/* Left Onboarding Info Panel */}
-        <div className="lg:col-span-5 lg:sticky lg:top-24 relative overflow-hidden rounded-3xl bg-slate-950 p-5 sm:p-7 lg:p-8 text-white space-y-5 lg:space-y-6 shadow-xl shadow-slate-900/10">
+        <div className="lg:col-span-5 lg:min-h-0 lg:[@media(min-height:48rem)]:sticky lg:top-24 relative overflow-hidden rounded-3xl bg-slate-950 p-5 sm:p-7 lg:p-8 text-white space-y-5 lg:space-y-6 shadow-xl shadow-slate-900/10">
           <div className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-teal-500/15 blur-3xl" />
 
           <div className="relative space-y-3">
@@ -499,7 +499,7 @@ export default function RegisterClinicClient({
                   type="button"
                   onClick={() => handleStepSelect(s.id)}
                   className={cn(
-                    'flex flex-col items-start gap-1.5 rounded-2xl border p-2.5 text-left transition-all cursor-pointer',
+                    'flex min-w-0 flex-col items-start gap-1.5 rounded-2xl border p-2 sm:p-2.5 text-left transition-all cursor-pointer',
                     isCurrent
                       ? 'border-teal-500 bg-slate-900'
                       : isDone
@@ -522,7 +522,7 @@ export default function RegisterClinicClient({
                       />
                     )}
                   </div>
-                  <p className="text-xs font-bold text-white leading-snug line-clamp-1">
+                  <p className="text-xs font-bold text-white leading-snug">
                     {s.title}
                   </p>
                 </button>
@@ -606,7 +606,7 @@ export default function RegisterClinicClient({
         </div>
 
         {/* Right Form Card / Success Screen */}
-        <div className="lg:col-span-7">
+        <div className="lg:col-span-7 min-w-0">
           {submittedResult ? (
             <div className="rounded-3xl border border-emerald-200 bg-white p-5 sm:p-8 shadow-sm space-y-6 animate-fade-in-up">
               <div className="flex items-center gap-3">

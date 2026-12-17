@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  getAccountNavItems,
   getDashboardSidebarItems,
   getPrimaryNavItems,
   getUserMobileDisplay,
@@ -29,6 +30,27 @@ test('logged-in patient sees Home and Book Token in primary navbar without My Bo
   assert.equal(items.some((i) => i.label === 'Features'), false);
   assert.equal(items.some((i) => i.label === 'Clinic Portal'), false);
   assert.equal(isClinicPortalViewer('patient'), false);
+});
+
+test('patient account menu keeps all three destinations separate from primary navigation', () => {
+  const account = getAccountNavItems('patient');
+  assert.deepEqual(account.map(({ label, href }) => [label, href]), [
+    ['My Queue', '/status'],
+    ['My Bookings', '/bookings'],
+    ['Profile', '/profile'],
+  ]);
+  const primary = getPrimaryNavItems('patient');
+  assert.ok(account.every((link) => !primary.some((item) => item.href === link.href)));
+});
+
+test('guest and staff account menus do not expose patient queue or bookings links', () => {
+  assert.deepEqual(getAccountNavItems('guest'), []);
+  for (const role of ['clinic_owner', 'doctor', 'super_admin'] as const) {
+    assert.deepEqual(getAccountNavItems(role).map((item) => item.href), [
+      role === 'super_admin' ? '/super-admin' : '/clinicdashboard',
+      '/profile',
+    ]);
+  }
 });
 
 test('clinic_owner, doctor, and super_admin hide clinic links in public navbar while keeping role-scoped sidebar portals', () => {

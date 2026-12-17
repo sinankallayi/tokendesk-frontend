@@ -263,8 +263,8 @@ export default function DoctorsClientPage() {
 
       {/* Filter Bar */}
       <Card>
-        <CardContent className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex flex-col sm:flex-row gap-3 flex-1">
+        <CardContent className="p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-col sm:flex-row gap-3 flex-1 [&>select]:min-w-0">
             <div className="relative flex-1 sm:max-w-sm">
               <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
@@ -339,7 +339,7 @@ export default function DoctorsClientPage() {
         <div
           role="status"
           aria-label="Loading doctors"
-          className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5"
+          className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-5"
         >
           {[0, 1, 2].map((item) => (
             <Card key={item}>
@@ -377,7 +377,7 @@ export default function DoctorsClientPage() {
           </CardContent>
         </Card>
       ) : viewMode === 'grid' ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-5">
           {filteredDoctors.map((doc, idx) => {
             const isTemp = doc.id.startsWith('temp-');
             const meta = doctorMeta[doc.id];
@@ -428,7 +428,7 @@ export default function DoctorsClientPage() {
               >
                 <CardContent className="p-5 flex flex-col justify-between h-full gap-4">
                   <div className="space-y-4">
-                    <div className="flex items-start justify-between gap-3">
+                    <div className="flex flex-col min-[420px]:flex-row items-start justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
                         <div
                           className={`h-12 w-12 rounded-2xl text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-xs ${avatarBg}`}
@@ -436,7 +436,7 @@ export default function DoctorsClientPage() {
                           {getInitials(doc.full_name)}
                         </div>
                         <div className="min-w-0">
-                          <h3 className="text-base font-bold text-slate-900 truncate">
+                          <h3 className="text-base font-bold text-slate-900">
                             {doc.full_name}
                           </h3>
                           <p className="text-xs font-semibold text-teal-700">

@@ -322,7 +322,7 @@ export function OtpAuthScreen({ defaultNextPath = null }: { defaultNextPath?: st
           </div>
         </div>
 
-        <div className="lg:col-span-7 p-5 sm:p-10">
+        <div className="min-w-0 lg:col-span-7 p-4 min-[360px]:p-5 sm:p-10">
           {step === 'identifier' ? (
             <form onSubmit={handleSendOtp} className="space-y-5 animate-fade-in-up">
               <div className="flex items-start justify-between gap-3">
@@ -381,12 +381,12 @@ export function OtpAuthScreen({ defaultNextPath = null }: { defaultNextPath?: st
                 <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
                   Mobile Number <span className="text-rose-500">*</span>
                 </label>
-                <div className="flex flex-col min-[380px]:flex-row gap-2">
+                <div className="flex gap-2">
                   <select
                     aria-label="Country code"
                     value={countryCode}
                     onChange={(e) => setCountryCode(e.target.value)}
-                    className="h-11 sm:h-10 w-full min-[380px]:w-28 shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-base sm:text-sm font-semibold text-slate-800 focus:border-teal-600 focus:outline-none"
+                    className="h-11 sm:h-10 w-[5.75rem] min-[380px]:w-28 shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-base sm:text-sm font-semibold text-slate-800 focus:border-teal-600 focus:outline-none"
                   >
                     <option value="+91">+91 IN</option>
                     <option value="+1">+1 US</option>

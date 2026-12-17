@@ -458,7 +458,7 @@ export function LiveQueueHeroWidget({
               {preview.feedStatus}
             </span>
           </div>
-          <h3 className="mt-2 text-base font-bold text-slate-900 truncate">
+          <h3 className="mt-2 text-base font-bold text-slate-900 text-pretty">
             {preview.clinicName}
           </h3>
           <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5 min-w-0">
@@ -483,7 +483,7 @@ export function LiveQueueHeroWidget({
               key={doc.id}
               type="button"
               onClick={() => setSelectedDoctorId(doc.id)}
-              className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold border transition-all cursor-pointer ${
+              className={`shrink-0 max-w-full min-h-10 rounded-xl px-3 py-2 text-left text-xs font-semibold border transition-colors cursor-pointer ${
                 isSelected
                   ? 'bg-teal-600 text-white border-teal-600 shadow-xs'
                   : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
@@ -497,33 +497,28 @@ export function LiveQueueHeroWidget({
 
       {/* Now Serving Spotlight */}
       <div className="mt-4 rounded-2xl bg-slate-950 p-4 sm:p-5 text-white">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-teal-400 flex items-center gap-1.5">
-              <Radio className="h-3.5 w-3.5" />
-              Now Serving
-            </p>
-            <div className="mt-1 flex items-baseline gap-3">
-              <span className="font-mono-token text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
-                {preview.nowServingLabel}
-              </span>
-              <span className="text-xs text-slate-300 truncate max-w-[160px] sm:max-w-none">
-                {preview.nowServingSub}
-              </span>
-            </div>
-          </div>
-
-          <div className="text-right">
-            <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1">
+          <p className="text-[10px] min-[380px]:text-[11px] font-bold uppercase tracking-wide text-teal-400 flex items-center gap-1.5">
+            <Radio className="h-3.5 w-3.5" />
+            Now Serving
+          </p>
+          <span className="col-start-1 row-start-2 font-mono-token text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+            {preview.nowServingLabel}
+          </span>
+          <span className="col-span-2 row-start-3 text-xs leading-relaxed text-slate-300">
+            {preview.nowServingSub}
+          </span>
+          <div className="col-start-2 row-span-2 row-start-1 text-right">
+            <span className="block text-[10px] min-[380px]:text-[11px] uppercase tracking-wide text-slate-400 font-semibold">
               Next Available
             </span>
-            <p className="font-mono-token text-lg font-bold text-teal-300 mt-0.5">
+            <p className="font-mono-token text-2xl font-bold text-teal-300 mt-1">
               {preview.nextTokenLabel}
             </p>
           </div>
         </div>
 
-        <div className="mt-4 pt-3 border-t border-slate-800 grid grid-cols-3 gap-2 text-xs">
+        <div className="mt-4 pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-1.5 text-slate-300">
             <Users className="h-3.5 w-3.5 text-teal-400" />
             <span>{preview.waitingCount} waiting</span>
@@ -546,17 +541,17 @@ export function LiveQueueHeroWidget({
         {preview.upcomingRows.map((row, index) => (
           <div
             key={row.id}
-            className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-[#F4F7FA] px-3 py-2 text-xs"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-[#F4F7FA] px-3 py-2 text-xs"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <span className="font-mono-token font-bold text-slate-900 bg-white border border-slate-200 rounded-lg px-2 py-0.5 shrink-0">
                 {row.tokenLabel}
               </span>
-              <span className="font-medium text-slate-700 truncate">
+              <span className="font-medium text-slate-700">
                 {row.patientLabel}
               </span>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="ml-auto flex items-center gap-2 shrink-0">
               <span className="text-slate-500">Est. {row.estTime}</span>
               {index === 0 && <Badge variant="teal">Next Up</Badge>}
             </div>

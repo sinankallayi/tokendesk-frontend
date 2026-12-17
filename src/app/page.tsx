@@ -311,7 +311,7 @@ export default function LandingPage() {
                         {clinicCount}
                       </p>
                     )}
-                    <p className="text-[11px] sm:text-xs text-slate-600 font-medium truncate">
+                    <p className="text-[11px] sm:text-xs text-slate-600 font-medium text-balance">
                       Active Clinics
                     </p>
                   </div>
@@ -323,7 +323,7 @@ export default function LandingPage() {
                         {doctorCount}
                       </p>
                     )}
-                    <p className="text-[11px] sm:text-xs text-slate-600 font-medium truncate">
+                    <p className="text-[11px] sm:text-xs text-slate-600 font-medium text-balance">
                       OPD Specialists
                     </p>
                   </div>
@@ -335,7 +335,7 @@ export default function LandingPage() {
                         {sessionCount}
                       </p>
                     )}
-                    <p className="text-[11px] sm:text-xs text-slate-600 font-medium truncate">
+                    <p className="text-[11px] sm:text-xs text-slate-600 font-medium text-balance">
                       Live OPD Sessions
                     </p>
                   </div>
@@ -614,12 +614,12 @@ export default function LandingPage() {
                       </span>
                     </div>
 
-                    <h3 className="mt-3.5 text-base font-bold text-slate-900 truncate">
+                    <h3 className="mt-3.5 text-base font-bold text-slate-900 text-pretty">
                       {clinic.name}
                     </h3>
                     <p className="mt-1 text-xs text-slate-500 flex items-center gap-1 min-w-0">
                       <MapPin className="h-3.5 w-3.5 text-teal-600 shrink-0" />
-                      <span className="truncate">{clinic.addressLabel}</span>
+                      <span className="line-clamp-2">{clinic.addressLabel}</span>
                     </p>
 
                     <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-[#F4F7FA] p-3 text-center border border-slate-200/70">

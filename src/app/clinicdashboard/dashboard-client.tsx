@@ -356,7 +356,7 @@ export default function ClinicAdminDashboardPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap sm:gap-2.5 max-sm:[&_button]:w-full max-sm:[&>button:last-child]:col-span-2">
           <Button
             variant="outline"
             size="sm"
@@ -413,14 +413,14 @@ export default function ClinicAdminDashboardPage() {
       )}
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         <Card>
-          <CardContent className="p-4 sm:p-5">
+          <CardContent className="p-3 min-[380px]:p-4 sm:p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <span className="text-[11px] min-[380px]:text-xs font-semibold uppercase tracking-wide text-slate-500">
                 {isSelectedDateToday ? 'Tokens Today' : `Tokens · ${selectedDateIso}`}
               </span>
-              <span className="rounded-xl bg-teal-50 p-2 text-teal-700">
+              <span className="max-[360px]:hidden rounded-xl bg-teal-50 p-2 text-teal-700">
                 <Ticket className="h-4 w-4" />
               </span>
             </div>
@@ -440,12 +440,12 @@ export default function ClinicAdminDashboardPage() {
         </Card>
 
         <Card>
-          <CardContent className="p-4 sm:p-5">
+          <CardContent className="p-3 min-[380px]:p-4 sm:p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <span className="text-[11px] min-[380px]:text-xs font-semibold uppercase tracking-wide text-slate-500">
                 Waiting in Queue
               </span>
-              <span className="rounded-xl bg-sky-50 p-2 text-sky-700">
+              <span className="max-[360px]:hidden rounded-xl bg-sky-50 p-2 text-sky-700">
                 <Users className="h-4 w-4" />
               </span>
             </div>
@@ -465,12 +465,12 @@ export default function ClinicAdminDashboardPage() {
         </Card>
 
         <Card>
-          <CardContent className="p-4 sm:p-5">
+          <CardContent className="p-3 min-[380px]:p-4 sm:p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <span className="text-[11px] min-[380px]:text-xs font-semibold uppercase tracking-wide text-slate-500">
                 Completed
               </span>
-              <span className="rounded-xl bg-emerald-50 p-2 text-emerald-700">
+              <span className="max-[360px]:hidden rounded-xl bg-emerald-50 p-2 text-emerald-700">
                 <CheckCircle2 className="h-4 w-4" />
               </span>
             </div>
@@ -486,12 +486,12 @@ export default function ClinicAdminDashboardPage() {
         </Card>
 
         <Card>
-          <CardContent className="p-4 sm:p-5">
+          <CardContent className="p-3 min-[380px]:p-4 sm:p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <span className="text-[11px] min-[380px]:text-xs font-semibold uppercase tracking-wide text-slate-500">
                 Live OPD Sessions
               </span>
-              <span className="rounded-xl bg-amber-50 p-2 text-amber-700">
+              <span className="max-[360px]:hidden rounded-xl bg-amber-50 p-2 text-amber-700">
                 <Activity className="h-4 w-4" />
               </span>
             </div>
@@ -585,7 +585,7 @@ export default function ClinicAdminDashboardPage() {
                         setSelectedDoctorId(doc.id);
                         setSelectedSessionDateId('');
                       }}
-                      className={`shrink-0 flex items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left transition-all cursor-pointer ${
+                      className={`max-w-full shrink-0 flex items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left transition-all cursor-pointer ${
                         isSelected
                           ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
                           : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
@@ -853,7 +853,7 @@ export default function ClinicAdminDashboardPage() {
                 </CardHeader>
 
                 {/* Status Filter Pills */}
-                <div className="px-4 sm:px-5 py-3 border-b border-slate-100 flex gap-1.5 overflow-x-auto no-scrollbar">
+                <div className="px-4 sm:px-5 py-3 border-b border-slate-100 flex flex-wrap gap-1.5">
                   {(
                     [
                       { key: 'all', label: 'All' },
@@ -869,7 +869,7 @@ export default function ClinicAdminDashboardPage() {
                       key={pill.key}
                       type="button"
                       onClick={() => setStatusFilter(pill.key)}
-                      className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      className={`shrink-0 pointer-coarse:min-h-10 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                         statusFilter === pill.key
                           ? 'bg-teal-50 text-teal-800 border border-teal-200'
                           : 'text-slate-600 hover:bg-slate-100 border border-transparent'
@@ -1034,9 +1034,9 @@ export default function ClinicAdminDashboardPage() {
                     const busy = busyKey === `booking-${booking.id}`;
                     return (
                       <div key={booking.id} className="p-4 space-y-2.5">
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
-                            <span className="font-mono-token font-bold text-slate-900 bg-slate-100 rounded-lg px-2.5 py-1 text-xs">
+                            <span className="font-mono-token font-bold text-slate-900 bg-slate-100 shrink-0 rounded-lg px-2.5 py-1 text-xs">
                               {formatTokenNum(booking.token_number)}
                             </span>
                             <span className="text-sm font-bold text-slate-900">

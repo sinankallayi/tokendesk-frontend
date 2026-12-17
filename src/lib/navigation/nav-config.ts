@@ -63,6 +63,34 @@ export function getPrimaryNavItems(kind: NavViewerKind): NavItem[] {
   ];
 }
 
+type AccountNavItem = NavItem & {
+  id: 'status' | 'bookings' | 'profile' | 'clinic_portal' | 'super_admin';
+};
+
+export function getAccountNavItems(kind: NavViewerKind): AccountNavItem[] {
+  const profile: AccountNavItem = { id: 'profile', href: '/profile', label: 'Profile' };
+  switch (kind) {
+    case 'guest':
+      return [];
+    case 'patient':
+      return [
+        { id: 'status', href: '/status', label: 'My Queue' },
+        { id: 'bookings', href: '/bookings', label: 'My Bookings' },
+        profile,
+      ];
+    case 'super_admin':
+      return [
+        { id: 'super_admin', href: '/super-admin', label: 'Super Admin Dashboard' },
+        profile,
+      ];
+    default:
+      return [
+        { id: 'clinic_portal', href: '/clinicdashboard', label: 'Clinic Portal' },
+        profile,
+      ];
+  }
+}
+
 export function getDashboardSidebarItems(kind: NavViewerKind): NavItem[] {
   if (kind === 'doctor') {
     return [

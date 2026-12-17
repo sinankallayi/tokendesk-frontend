@@ -1,10 +1,12 @@
 import { Suspense } from 'react';
+import { io } from 'next/cache';
 import { PublicFooter } from '@/components/layout/PublicFooter';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { getServerAuthenticatedProfile } from '@/lib/supabase/server';
 import RegisterClinicClient from './RegisterClinicClient';
 
 async function RegisterClinicWithSession() {
+  await io();
   const initialUser = await getServerAuthenticatedProfile();
 
   return <RegisterClinicClient initialUser={initialUser} />;

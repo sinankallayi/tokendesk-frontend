@@ -42,6 +42,7 @@ import {
 } from '@/lib/navigation/nav-config';
 import { dataService } from '@/lib/services/dataService';
 import { formatRoleLabel, type Profile } from '@/types/database';
+import { MobileDrawer } from './MobileDrawer';
 import { BrandMark } from './BrandMark';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -159,7 +160,7 @@ export function DashboardShell({
     setDesktopCollapsed((prev) => !prev);
   }, []);
 
-  // Keyboard shortcuts: Ctrl+B / Cmd+B toggles desktop sidebar; Escape closes mobile drawer
+  // Keyboard shortcuts: Ctrl+B / Cmd+B toggles desktop sidebar
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
@@ -168,22 +169,11 @@ export function DashboardShell({
         if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
         e.preventDefault();
         setDesktopCollapsed((prev) => !prev);
-      } else if (e.key === 'Escape' && mobileDrawerOpen) {
-        setMobileDrawerOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [mobileDrawerOpen]);
-
-  // Lock body scroll while mobile drawer is open
-  useEffect(() => {
-    if (!mobileDrawerOpen) return;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, [mobileDrawerOpen]);
+  }, []);
 
   const loadBackendClinics = useCallback(
     async (isRefresh = false) => {
@@ -417,7 +407,7 @@ export function DashboardShell({
   const userInitials = getInitials(activeUser?.full_name ?? 'Authenticated User');
 
   const renderSidebarContent = (isCollapsed: boolean, isMobile: boolean) => (
-    <div className="flex h-full flex-col bg-slate-950 text-slate-200 select-none">
+    <div className="flex h-full min-h-72 flex-col bg-slate-950 text-slate-200 select-none">
       {/* Drawer Header */}
       <div
         className={cn(
@@ -425,13 +415,13 @@ export function DashboardShell({
           isCollapsed ? 'justify-center px-2' : 'justify-between px-4'
         )}
       >
-        <BrandMark href="/clinicdashboard" size="sm" inverted compact={isCollapsed} />
+        <BrandMark onClick={() => setMobileDrawerOpen(false)} href="/clinicdashboard" size="sm" inverted compact={isCollapsed} />
 
         {isMobile ? (
           <button
             type="button"
             onClick={() => setMobileDrawerOpen(false)}
-            className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+            className="grid size-11 place-items-center rounded-xl text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
             aria-label="Close sidebar"
           >
             <X className="h-5 w-5" />
@@ -483,7 +473,7 @@ export function DashboardShell({
                     'group/item relative flex items-center rounded-xl text-sm font-semibold transition-all',
                     isCollapsed
                       ? 'h-10 w-10 mx-auto justify-center'
-                      : 'gap-3 px-3 py-2.5',
+                      : 'min-h-11 gap-3 px-3 py-2.5',
                     isActive
                       ? 'bg-teal-600 text-white shadow-sm shadow-teal-600/25'
                       : 'text-slate-300 hover:bg-slate-900 hover:text-white'
@@ -586,7 +576,7 @@ export function DashboardShell({
               disabled={loggingOut}
               title="Logout"
               aria-label="Logout"
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer disabled:opacity-50 shrink-0"
+              className="grid size-11 place-items-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer disabled:opacity-50 shrink-0"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -631,29 +621,11 @@ export function DashboardShell({
         </button>
       </aside>
 
-      {/* Mobile Slide-Over Drawer */}
-      <div
-        className={cn(
-          'fixed inset-0 z-50 lg:hidden transition-opacity duration-200',
-          mobileDrawerOpen
-            ? 'opacity-100 pointer-events-auto'
-            : 'opacity-0 pointer-events-none'
-        )}
-        aria-hidden={!mobileDrawerOpen}
-      >
-        <div
-          className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs"
-          onClick={() => setMobileDrawerOpen(false)}
-        />
-        <div
-          className={cn(
-            'relative z-10 w-72 max-w-[85vw] h-dvh shadow-2xl transition-transform duration-200 ease-out',
-            mobileDrawerOpen ? 'translate-x-0' : '-translate-x-full'
-          )}
-        >
+      {mobileDrawerOpen && (
+        <MobileDrawer label="Clinic navigation" onDismiss={() => setMobileDrawerOpen(false)}>
           {renderSidebarContent(false, true)}
-        </div>
-      </div>
+        </MobileDrawer>
+      )}
 
       {/* Main Content */}
       <div
@@ -670,7 +642,7 @@ export function DashboardShell({
               onClick={() => setMobileDrawerOpen(true)}
               aria-expanded={mobileDrawerOpen}
               aria-label="Open navigation"
-              className="lg:hidden rounded-xl p-2 text-slate-600 hover:bg-slate-100 cursor-pointer"
+              className="lg:hidden grid size-11 shrink-0 place-items-center rounded-xl p-2 text-slate-600 hover:bg-slate-100 cursor-pointer"
             >
               <Menu className="h-5 w-5" />
             </button>

@@ -280,7 +280,7 @@ function SessionConfigContent() {
                   key={doc.id}
                   type="button"
                   onClick={() => setManualDoctorId(doc.id)}
-                  className={`shrink-0 flex items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left transition-all cursor-pointer ${
+                  className={`max-w-full shrink-0 flex items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left transition-all cursor-pointer ${
                     isSelected
                       ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
                       : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
@@ -309,7 +309,7 @@ function SessionConfigContent() {
           </div>
 
           {/* Weekly Day Filter */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          <div className="flex flex-wrap items-center gap-1.5 pb-1 pointer-coarse:[&_button]:min-h-10">
             <button
               type="button"
               onClick={() => setDayFilter('all')}
@@ -364,7 +364,7 @@ function SessionConfigContent() {
               </CardContent>
             </Card>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-5">
               {filteredSessions.map((sess) => {
                 const isTempSess = sess.id.startsWith('temp-');
                 const meta = sessionMeta[sess.id];
@@ -504,7 +504,7 @@ function SessionConfigContent() {
 
                       {/* Utilization Bar */}
                       <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
                           <span className="text-slate-600 font-medium flex items-center gap-1">
                             <Users className="h-3.5 w-3.5 text-slate-400" />
                             Today&apos;s Bookings
@@ -562,7 +562,7 @@ function SessionConfigContent() {
                               return (
                                 <li
                                   key={date.id}
-                                  className="flex flex-col min-[440px]:flex-row min-[440px]:items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-xs"
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-xs"
                                 >
                                   <span className="font-semibold text-slate-800">
                                     {date.session_date}
@@ -571,7 +571,7 @@ function SessionConfigContent() {
                                       · {bookedOnDate(date.id)}/{date.token_limit} booked
                                     </span>
                                   </span>
-                                  <span className="inline-flex items-center gap-2">
+                                  <span className="inline-flex flex-wrap items-center gap-3 pointer-coarse:[&_button]:min-h-10 pointer-coarse:[&_button]:px-1">
                                     <Badge
                                       variant={
                                         isTempDate
@@ -625,7 +625,7 @@ function SessionConfigContent() {
                                 [sess.id]: e.target.value,
                               }))
                             }
-                            className="h-10 sm:h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-base sm:text-xs font-medium text-slate-700 focus:border-teal-600 focus:outline-none disabled:opacity-50"
+                            className="h-11 min-w-0 sm:h-10 rounded-lg border border-slate-200 bg-white px-2.5 text-base sm:text-xs font-medium text-slate-700 focus:border-teal-600 focus:outline-none disabled:opacity-50"
                           />
                           <Button
                             size="sm"

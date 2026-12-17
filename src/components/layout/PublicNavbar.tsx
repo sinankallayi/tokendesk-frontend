@@ -7,25 +7,22 @@ import {
   Building2,
   LogOut,
   Menu,
-  Phone,
   X,
 } from 'lucide-react';
 import { useAppState } from '@/context/AppStateContext';
 import {
   getPrimaryNavItems,
-  getUserMobileDisplay,
   isClinicPortalViewer,
   resolveNavViewerKind,
 } from '@/lib/navigation/nav-config';
 import { REGISTER_CLINIC_PATH } from '@/lib/clinics/clinic-approval';
 import { dataService } from '@/lib/services/dataService';
-import { formatRoleLabel } from '@/types/database';
+import { useHeaderMenu } from './useHeaderMenu';
 import { BrandMark } from './BrandMark';
-import { ProfileDropdown } from './ProfileDropdown';
-import { Badge } from '@/components/ui/Badge';
+import { AccountPanel, ProfileDropdown } from './ProfileDropdown';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/ToastProvider';
-import { cn } from '@/lib/utils';
+import { cn, getInitials } from '@/lib/utils';
 
 function isNavItemActive(href: string, pathname: string): boolean {
   if (href === '/') return pathname === '/';
@@ -49,8 +46,13 @@ function NavbarContent({ pathname }: { pathname: string }) {
   const { currentUser, isHydrated, logoutUser } = useAppState();
   const { showToast } = useToast();
 
-  const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const {
+    open: mobileOpen,
+    setOpen: setMobileOpen,
+    containerRef: headerRef,
+    toggleRef,
+  } = useHeaderMenu<HTMLElement>();
 
   const isAuthRoute = pathname === '/login' || pathname === '/register';
   const activeUser = isAuthRoute ? null : currentUser;
@@ -98,11 +100,11 @@ function NavbarContent({ pathname }: { pathname: string }) {
   };
 
   return (
-    <header className="sticky top-0 z-40 shrink-0 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
+    <header ref={headerRef} className="sticky top-0 z-40 shrink-0 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
       <div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8">
         <div className="flex md:grid md:grid-cols-[1fr_auto_1fr] h-16 items-center justify-between gap-4">
           <div className="flex items-center justify-self-start">
-            <BrandMark href={isClinicRole ? '/clinicdashboard' : '/'} />
+            <BrandMark onClick={() => setMobileOpen(false)} href={isClinicRole ? '/clinicdashboard' : '/'} />
           </div>
 
           {navItems.length > 0 ? (
@@ -200,36 +202,36 @@ function NavbarContent({ pathname }: { pathname: string }) {
           </div>
 
           <button
+            ref={toggleRef}
             type="button"
+            aria-expanded={mobileOpen}
+            aria-controls={mobileOpen ? 'mobile-navigation' : undefined}
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="md:hidden rounded-xl p-2 text-slate-600 hover:bg-slate-100 cursor-pointer"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl px-2 text-slate-700 hover:bg-slate-100 md:hidden cursor-pointer"
             aria-label="Toggle navigation menu"
           >
+            {activeUser && !isClinicRole && (
+              <span aria-hidden className="grid size-8 place-items-center rounded-xl bg-teal-700 text-xs font-bold text-white">
+                {getInitials(activeUser.full_name || 'Account')}
+              </span>
+            )}
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
       </div>
 
       {mobileOpen && (
-        <div className="md:hidden border-t border-slate-200 bg-white px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] max-h-[calc(100dvh-4rem)] overflow-y-auto shadow-xl space-y-2 animate-fade-in-up">
+        <div
+          id="mobile-navigation"
+          className="absolute inset-x-0 top-full max-h-[calc(100dvh-4.1rem)] space-y-1 overflow-y-auto overscroll-contain rounded-b-2xl border-y border-slate-200 bg-white px-4 pt-3 pb-safe shadow-xl shadow-slate-900/10 md:hidden animate-fade-in-up"
+        >
           {activeUser && !isClinicRole && (
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-3 mb-2 space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-bold text-slate-900 truncate">
-                  {activeUser.full_name || 'Account'}
-                </p>
-                <Badge variant={isClinicUser ? 'teal' : 'sky'}>
-                  {formatRoleLabel(activeUser.role)}
-                </Badge>
-              </div>
-              <p className="flex items-center gap-1.5 text-xs text-slate-600 font-mono-token">
-                <Phone className="h-3.5 w-3.5 text-teal-600 shrink-0" />
-                {getUserMobileDisplay(activeUser)}
-              </p>
+            <div className="border-b border-slate-100">
+              <AccountPanel user={activeUser} viewerKind={viewerKind} onSelect={() => setMobileOpen(false)} />
             </div>
           )}
 
-          {navItems.map((item) => {
+          {navItems.filter((item) => item.id !== 'super_admin').map((item) => {
             const active = isNavItemActive(item.href, pathname);
             return (
               <Link
@@ -251,7 +253,7 @@ function NavbarContent({ pathname }: { pathname: string }) {
 
           {authPending ? null : activeUser ? (
             <div className="pt-2 border-t border-slate-100 space-y-2">
-              {isClinicUser && (
+              {isClinicRole && (
                 <Link
                   href={portalHref}
                   onClick={() => setMobileOpen(false)}

@@ -38,7 +38,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] sm:py-4 sm:pl-[max(1rem,env(safe-area-inset-left))] sm:pr-[max(1rem,env(safe-area-inset-right))]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-title"
@@ -49,7 +49,7 @@ export function Modal({
       />
       <div
         className={cn(
-          'relative z-10 w-full bg-white rounded-t-3xl sm:rounded-2xl border border-slate-200 shadow-2xl max-h-[90dvh] sm:max-h-[88dvh] flex flex-col animate-fade-in-up',
+          'relative z-10 min-w-0 w-full bg-white rounded-t-3xl sm:rounded-2xl border border-slate-200 shadow-2xl max-h-[94dvh] sm:max-h-[min(90dvh,calc(100dvh-2rem))] flex flex-col animate-fade-in-up',
           maxWidthClass
         )}
       >
@@ -70,13 +70,13 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors cursor-pointer shrink-0"
+            className="grid size-11 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition-colors cursor-pointer"
             aria-label="Close modal"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="overflow-y-auto overscroll-contain px-4 sm:px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4">
+        <div className="min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4">
           {children}
         </div>
       </div>

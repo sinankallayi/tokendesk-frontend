@@ -341,7 +341,7 @@ export function SuperAdminDashboardClient() {
 
       {/* Filters & Search */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex overflow-x-auto no-scrollbar sm:flex-wrap gap-2 pb-1 sm:pb-0">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
           {FILTER_TABS.map((tab) => {
             const active = filterStatus === tab.value;
             const tabCount = counts[tab.value];
@@ -350,7 +350,7 @@ export function SuperAdminDashboardClient() {
                 key={tab.value}
                 type="button"
                 onClick={() => setFilterStatus(tab.value)}
-                className={`shrink-0 inline-flex items-center gap-2 rounded-xl border px-3.5 sm:px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
+                className={`min-h-11 inline-flex justify-between items-center gap-2 rounded-xl border px-3 sm:px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
                   active
                     ? 'border-teal-600 bg-teal-600 text-white shadow-xs'
                     : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
@@ -371,7 +371,7 @@ export function SuperAdminDashboardClient() {
 
         <div className="w-full md:w-72">
           <Input
-            placeholder="Search clinic, admin, city, or phone..."
+            placeholder="Search clinics or contacts..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             leftIcon={<Search className="h-4 w-4" />}
@@ -444,7 +444,7 @@ export function SuperAdminDashboardClient() {
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                        <Building2 className="h-4 w-4 text-teal-600" />
+                        <Building2 className="h-4 w-4 shrink-0 text-teal-600" />
                         {clinic.clinic_name}
                       </h2>
                       <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
@@ -524,7 +524,7 @@ export function SuperAdminDashboardClient() {
                     <div className="flex-1">
                       <Input
                         label="Rejection Reason (required if rejecting)"
-                        placeholder="e.g. Please provide valid medical registration number and full street address"
+                        placeholder="e.g. Missing registration"
                         value={rejectionReasons[clinic.id] ?? ''}
                         onChange={(e) =>
                           setRejectionReasons((prev) => ({
