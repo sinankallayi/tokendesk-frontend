@@ -32,7 +32,7 @@ import type { DoctorSession } from '@/types/database';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent } from '@/components/ui/Card';
-import { DashboardPageSkeleton } from '@/components/ui/Skeleton';
+import { DashboardPageSkeleton, Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/ToastProvider';
 import { SessionFormModal } from '@/components/dashboard/SessionFormModal';
 
@@ -52,6 +52,7 @@ function SessionConfigContent() {
     toggleSessionDateEnabled,
     deleteSessionDate,
     teamLoading,
+    teamInitialLoading,
     teamError,
     refreshTeamData,
   } = useAppState();
@@ -241,13 +242,25 @@ function SessionConfigContent() {
       )}
 
       {/* Doctor Selector Strip */}
-      {clinicDoctors.length === 0 ? (
+      {(teamInitialLoading || teamLoading) && clinicDoctors.length === 0 ? (
+        <Card role="status" aria-label="Loading clinic sessions">
+          <CardContent className="p-6 space-y-4">
+            <div className="flex gap-2.5 overflow-hidden">
+              <Skeleton className="h-12 w-40 rounded-2xl" />
+              <Skeleton className="h-12 w-40 rounded-2xl" />
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <Skeleton className="h-36 rounded-2xl" />
+              <Skeleton className="h-36 rounded-2xl" />
+            </div>
+            <span className="sr-only">Loading clinic doctors and sessions</span>
+          </CardContent>
+        </Card>
+      ) : clinicDoctors.length === 0 ? (
         <Card>
           <CardContent className="p-8 text-center">
             <p className="text-sm font-semibold text-slate-700">
-              {teamLoading
-                ? 'Loading clinic doctors...'
-                : 'Add a doctor to this clinic before configuring OPD sessions.'}
+              Add a doctor to this clinic before configuring OPD sessions.
             </p>
           </CardContent>
         </Card>

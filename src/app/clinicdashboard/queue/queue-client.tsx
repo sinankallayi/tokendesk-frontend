@@ -38,6 +38,7 @@ import type { BookingStatus, ClinicBooking, Doctor } from '@/types/database';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/ToastProvider';
 import { WalkInTokenModal } from '@/components/dashboard/WalkInTokenModal';
 
@@ -92,6 +93,7 @@ export default function ClinicQueueBookingsPage() {
     updateBookingStatus,
     cancelBooking,
     teamLoading,
+    teamInitialLoading,
     teamError,
     refreshTeamData,
   } = useAppState();
@@ -841,10 +843,25 @@ export default function ClinicQueueBookingsPage() {
       </Card>
 
       {/* Main Content */}
-      {teamLoading && bookings.length === 0 ? (
-        <Card>
-          <CardContent className="p-8 text-center text-sm font-medium text-slate-500">
-            Loading clinic bookings across all doctors...
+      {teamInitialLoading || (teamLoading && bookings.length === 0) ? (
+        <Card role="status" aria-label="Loading clinic bookings">
+          <CardContent className="p-5 space-y-3">
+            {[0, 1, 2, 3].map((row) => (
+              <div
+                key={row}
+                className="flex items-center justify-between gap-4 rounded-xl border border-slate-100 p-4"
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <Skeleton className="h-10 w-14 rounded-lg shrink-0" />
+                  <div className="min-w-0 space-y-2 flex-1">
+                    <Skeleton className="h-4 w-44 max-w-full" />
+                    <Skeleton className="h-3 w-64 max-w-full" />
+                  </div>
+                </div>
+                <Skeleton className="h-8 w-24 rounded-lg shrink-0" />
+              </div>
+            ))}
+            <span className="sr-only">Loading clinic bookings</span>
           </CardContent>
         </Card>
       ) : filteredBookings.length === 0 ? (

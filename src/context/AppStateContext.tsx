@@ -134,6 +134,8 @@ interface AppStateContextValue {
   activeClinic: Clinic;
   currentUser: Profile | null;
   teamLoading: boolean;
+  /** True until the first real database load for the active clinic completes (live mode only). */
+  teamInitialLoading: boolean;
   teamError: string | null;
   setActiveClinicId: (clinicId: string) => void;
   loginUser: (profile: Profile) => void;
@@ -201,6 +203,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [isHydrated, setIsHydrated] = useState(false);
   const [teamLoading, setTeamLoading] = useState(false);
   const [teamError, setTeamError] = useState<string | null>(null);
+  const [loadedClinicId, setLoadedClinicId] = useState<string | null>(null);
 
   const refreshTeamData = useCallback(
     async (options?: { silent?: boolean }) => {
@@ -235,6 +238,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         setSessions(sess);
         setSessionDates(sortSessionDates(dates));
         setBookings(allBookings);
+        setLoadedClinicId(clinicId);
       } catch (err) {
         if (
           teamClinicIdRef.current !== clinicId ||
@@ -246,6 +250,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         setTeamError(
           err instanceof Error ? err.message : 'Failed to load clinic team data.'
         );
+        setLoadedClinicId(clinicId);
         if (!options?.silent) {
           setDoctors([]);
           setSessions([]);
@@ -272,6 +277,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setBookings([]);
     setTeamError(null);
     setTeamLoading(false);
+    setLoadedClinicId(null);
   }, [isMockMode]);
 
   // Hydrate client state safely after mount.
@@ -1132,6 +1138,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isMockMode]);
 
+  // Only wait for a clinic that refreshTeamData can actually request.
+  const teamInitialLoading =
+    !isMockMode && !teamError && loadedClinicId !== activeClinicId &&
+    (!isHydrated || (Boolean(currentUserId) && isUuidLike(activeClinicId)));
+
   const value = useMemo<AppStateContextValue>(
     () => ({
       isHydrated,
@@ -1144,6 +1155,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       activeClinic,
       currentUser,
       teamLoading,
+      teamInitialLoading,
       teamError,
       setActiveClinicId,
       loginUser,
@@ -1180,6 +1192,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       activeClinic,
       currentUser,
       teamLoading,
+      teamInitialLoading,
       teamError,
       setActiveClinicId,
       loginUser,

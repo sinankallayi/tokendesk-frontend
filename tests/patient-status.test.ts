@@ -391,3 +391,76 @@ test('/book page removes forced login wall and supports multi-patient booking on
     'createOnlineBooking should distinguish multiple patient names sharing one mobile number'
   );
 });
+
+test('home page and hero widget never fall back to mock-data and render skeleton loaders while fetching real data', () => {
+  const homeSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/app/page.tsx'),
+    'utf8'
+  );
+  const heroSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/landing/LiveQueueHeroWidget.tsx'),
+    'utf8'
+  );
+
+  for (const forbidden of ['mock-data', 'TODAY_DATE_ISO', 'isMockMode']) {
+    assert.equal(
+      homeSource.includes(forbidden),
+      false,
+      `Forbidden mock reference "${forbidden}" found in src/app/page.tsx`
+    );
+    assert.equal(
+      heroSource.includes(forbidden),
+      false,
+      `Forbidden mock reference "${forbidden}" found in LiveQueueHeroWidget.tsx`
+    );
+  }
+
+  assert.equal(homeSource.includes('<Skeleton'), true, 'Home page should render Skeleton loaders');
+  assert.equal(heroSource.includes('<Skeleton'), true, 'LiveQueueHeroWidget should render Skeleton loaders');
+  assert.equal(homeSource.includes('fetchPublicBookingDirectory'), true);
+  // Hero stat counters must never render hardcoded placeholder values while loading
+  for (const placeholder of ['~12 min', "'Multi'", "'Live'", '}+`']) {
+    assert.equal(
+      homeSource.includes(placeholder),
+      false,
+      `Hardcoded placeholder ${placeholder} found in src/app/page.tsx`
+    );
+  }
+});
+
+test('every data page renders skeleton loaders instead of zero values or plain loading text', () => {
+  const read = (p: string) => fs.readFileSync(path.resolve(process.cwd(), p), 'utf8');
+
+  const context = read('src/context/AppStateContext.tsx');
+  assert.match(context, /teamInitialLoading/);
+
+  for (const file of [
+    'src/app/clinicdashboard/dashboard-client.tsx',
+    'src/app/clinicdashboard/doctors/doctors-client.tsx',
+    'src/app/clinicdashboard/queue/queue-client.tsx',
+    'src/app/clinicdashboard/sessions/sessions-client.tsx',
+  ]) {
+    const source = read(file);
+    assert.match(source, /teamInitialLoading/, `${file} must gate on first real load`);
+    assert.match(source, /<Skeleton/, `${file} must render Skeleton loaders`);
+    assert.equal(source.includes('Loading doctors...'), false);
+    assert.equal(source.includes('Loading clinic bookings across all doctors...'), false);
+  }
+
+  const superAdmin = read('src/components/super-admin/SuperAdminDashboardClient.tsx');
+  assert.match(superAdmin, /countsLoading/);
+  assert.equal(superAdmin.includes('Loading clinic applications...'), false);
+
+  const clinicStatus = read('src/app/clinic-status/page.tsx');
+  assert.match(clinicStatus, /<Skeleton/);
+  assert.equal(clinicStatus.includes('Loading clinic application status...'), false);
+
+  const navbar = read('src/components/layout/PublicNavbar.tsx');
+  assert.match(navbar, /authPending/);
+  assert.doesNotMatch(navbar, /<Skeleton/);
+  assert.match(read('src/app/layout.tsx'), /<PublicNavbar \/>\s*\{children\}/);
+  assert.doesNotMatch(read('src/app/book/page.tsx'), /<PublicNavbar/);
+
+  const shell = read('src/components/layout/DashboardShell.tsx');
+  assert.match(shell, /<Skeleton/);
+});

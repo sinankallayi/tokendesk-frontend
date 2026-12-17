@@ -28,6 +28,7 @@ import type { Doctor } from '@/types/database';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent } from '@/components/ui/Card';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/ToastProvider';
 import { DoctorFormModal } from '@/components/dashboard/DoctorFormModal';
 
@@ -41,6 +42,7 @@ export default function DoctorsClientPage() {
     bookings,
     toggleDoctorActive,
     teamLoading,
+    teamInitialLoading,
     teamError,
     refreshTeamData,
   } = useAppState();
@@ -333,12 +335,32 @@ export default function DoctorsClientPage() {
       </Card>
 
       {/* Doctor List */}
-      {teamLoading && clinicDoctors.length === 0 ? (
-        <Card>
-          <CardContent className="p-10 text-center text-sm text-slate-500">
-            Loading doctors...
-          </CardContent>
-        </Card>
+      {(teamInitialLoading || teamLoading) && clinicDoctors.length === 0 ? (
+        <div
+          role="status"
+          aria-label="Loading doctors"
+          className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5"
+        >
+          {[0, 1, 2].map((item) => (
+            <Card key={item}>
+              <CardContent className="p-5 space-y-4">
+                <div className="flex items-center gap-3">
+                  <Skeleton className="h-12 w-12 rounded-2xl shrink-0" />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <Skeleton className="h-4 w-36 max-w-full" />
+                    <Skeleton className="h-3 w-24" />
+                  </div>
+                </div>
+                <Skeleton className="h-16 w-full rounded-xl" />
+                <div className="flex gap-2">
+                  <Skeleton className="h-9 flex-1 rounded-xl" />
+                  <Skeleton className="h-9 w-24 rounded-xl" />
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+          <span className="sr-only">Loading doctors</span>
+        </div>
       ) : filteredDoctors.length === 0 ? (
         <Card>
           <CardContent className="p-10 text-center space-y-3">

@@ -10,8 +10,6 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react';
-import { useAppState } from '@/context/AppStateContext';
-import { TODAY_DATE_ISO } from '@/data/mock-data';
 import {
   fetchPublicBookingDirectory,
   type PublicBookingDirectory,
@@ -20,15 +18,11 @@ import {
   type PublicSession,
   type PublicSessionDate,
 } from '@/lib/bookings/public-directory';
-import { dataService } from '@/lib/services/dataService';
 import { getSupabaseClient } from '@/lib/supabase/client';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import {
-  estimateWaitMinutes,
-  formatTime12h,
-  maskPatientName,
-} from '@/lib/utils';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { formatTime12h } from '@/lib/utils';
 
 interface PreviewQueueRow {
   id: string;
@@ -91,16 +85,31 @@ function formatTokenNumber(tokenNumber: number | null | undefined): string {
   return `#${String(tokenNumber).padStart(3, '0')}`;
 }
 
-export function LiveQueueHeroWidget() {
-  const { clinics, doctors, sessions, bookings } = useAppState();
-  const isMockMode = dataService.isMockMode();
-  const [directory, setDirectory] = useState<PublicBookingDirectory | null>(null);
-  const [directoryLoaded, setDirectoryLoaded] = useState<boolean>(isMockMode);
+export function LiveQueueHeroWidget({
+  directory: providedDirectory,
+  isLoading: providedLoading,
+}: {
+  directory?: PublicBookingDirectory | null;
+  isLoading?: boolean;
+} = {}) {
+  const hasExternalData = providedDirectory !== undefined || providedLoading !== undefined;
+  const [internalDirectory, setInternalDirectory] =
+    useState<PublicBookingDirectory | null>(null);
+  const [internalLoaded, setInternalLoaded] = useState<boolean>(false);
+  const [liveOverrides, setLiveOverrides] = useState<
+    Record<
+      string,
+      {
+        current_token?: number;
+        next_token?: number;
+        queue_updated_at?: string | null;
+      }
+    >
+  >({});
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>('');
   const [todayIso, setTodayIso] = useState<string>('');
 
   useEffect(() => {
-    if (isMockMode) return;
     let active = true;
 
     const timer = window.setTimeout(() => {
@@ -112,28 +121,29 @@ export function LiveQueueHeroWidget() {
       setTodayIso(`${yyyy}-${mm}-${dd}`);
     }, 0);
 
-    fetchPublicBookingDirectory()
-      .then((result) => {
-        if (active) {
-          setDirectory(result);
-          setDirectoryLoaded(true);
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setDirectory(null);
-          setDirectoryLoaded(true);
-        }
-      });
+    if (!hasExternalData) {
+      fetchPublicBookingDirectory()
+        .then((result) => {
+          if (active) {
+            setInternalDirectory(result);
+            setInternalLoaded(true);
+          }
+        })
+        .catch(() => {
+          if (active) {
+            setInternalDirectory(null);
+            setInternalLoaded(true);
+          }
+        });
+    }
 
     return () => {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [isMockMode]);
+  }, [hasExternalData]);
 
   useEffect(() => {
-    if (isMockMode) return;
     const supabase = getSupabaseClient();
     if (!supabase) return;
 
@@ -155,30 +165,22 @@ export function LiveQueueHeroWidget() {
           } | null;
 
           if (!nextRow?.session_date_id) return;
-          setDirectory((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  dates: prev.dates.map((d) =>
-                    d.id === nextRow.session_date_id
-                      ? {
-                          ...d,
-                          current_token:
-                            typeof nextRow.current_token === 'number'
-                              ? nextRow.current_token
-                              : d.current_token,
-                          next_token:
-                            typeof nextRow.next_token === 'number'
-                              ? nextRow.next_token
-                              : d.next_token,
-                          queue_updated_at:
-                            nextRow.updated_at ?? d.queue_updated_at,
-                        }
-                      : d
-                  ),
-                }
-              : prev
-          );
+          const dateId = nextRow.session_date_id;
+          setLiveOverrides((prev) => ({
+            ...prev,
+            [dateId]: {
+              current_token:
+                typeof nextRow.current_token === 'number'
+                  ? nextRow.current_token
+                  : prev[dateId]?.current_token,
+              next_token:
+                typeof nextRow.next_token === 'number'
+                  ? nextRow.next_token
+                  : prev[dateId]?.next_token,
+              queue_updated_at:
+                nextRow.updated_at ?? prev[dateId]?.queue_updated_at ?? null,
+            },
+          }));
         }
       )
       .subscribe();
@@ -186,7 +188,28 @@ export function LiveQueueHeroWidget() {
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [isMockMode]);
+  }, []);
+
+  const rawDirectory = hasExternalData ? (providedDirectory ?? null) : internalDirectory;
+  const isLoading = hasExternalData ? Boolean(providedLoading) : !internalLoaded;
+
+  const directory = useMemo<PublicBookingDirectory | null>(() => {
+    if (!rawDirectory) return null;
+    if (Object.keys(liveOverrides).length === 0) return rawDirectory;
+    return {
+      ...rawDirectory,
+      dates: rawDirectory.dates.map((d) => {
+        const override = liveOverrides[d.id];
+        if (!override) return d;
+        return {
+          ...d,
+          current_token: override.current_token ?? d.current_token,
+          next_token: override.next_token ?? d.next_token,
+          queue_updated_at: override.queue_updated_at ?? d.queue_updated_at,
+        };
+      }),
+    };
+  }, [rawDirectory, liveOverrides]);
 
   const liveDoctorEntries = useMemo<LiveDoctorEntry[]>(() => {
     if (!directory || directory.clinics.length === 0) return [];
@@ -264,192 +287,118 @@ export function LiveQueueHeroWidget() {
   }, [directory, todayIso]);
 
   const preview: HeroPreviewData | null = useMemo(() => {
-    // 1. Live mode with approved clinic directory in Supabase (across ALL approved clinics)
-    if (!isMockMode && liveDoctorEntries.length > 0) {
-      const activeEntry =
-        liveDoctorEntries.find((e) => e.doctor.id === selectedDoctorId) ??
-        liveDoctorEntries[0];
-      const activeDoc = activeEntry.doctor;
-      const activeClinic = activeEntry.clinic;
-      const docSession = activeEntry.session;
-      const docDate = activeEntry.sessionDate;
+    if (liveDoctorEntries.length === 0) return null;
 
-      const currentTokenNum = docDate?.current_token ?? 0;
-      const nextTokenNum = docDate?.next_token ?? 1;
-      const issuedCount = Math.max(0, nextTokenNum - 1);
-      const remaining = docDate
-        ? Math.max(0, docDate.token_limit - issuedCount)
-        : 0;
-      const waitingCount = Math.max(0, issuedCount - currentTokenNum);
-      const doctorDisplay = formatDoctorDisplayName(activeDoc.full_name);
+    const activeEntry =
+      liveDoctorEntries.find((e) => e.doctor.id === selectedDoctorId) ??
+      liveDoctorEntries[0];
+    const activeDoc = activeEntry.doctor;
+    const activeClinic = activeEntry.clinic;
+    const docSession = activeEntry.session;
+    const docDate = activeEntry.sessionDate;
 
-      const upcomingCount = Math.min(3, remaining);
-      const upcomingRows: PreviewQueueRow[] = Array.from(
-        { length: upcomingCount },
-        (_, i) => ({
-          id: `live-slot-${i}`,
-          tokenLabel: formatTokenNumber(nextTokenNum + i),
-          patientLabel: i === 0 ? 'Next available slot' : 'Open OPD slot',
-          estTime: docSession
-            ? formatTime12h(docSession.start_time)
-            : 'Today',
-        })
-      );
+    const currentTokenNum = docDate?.current_token ?? 0;
+    const nextTokenNum = docDate?.next_token ?? 1;
+    const issuedCount = Math.max(0, nextTokenNum - 1);
+    const remaining = docDate
+      ? Math.max(0, docDate.token_limit - issuedCount)
+      : 0;
+    const waitingCount = Math.max(0, issuedCount - currentTokenNum);
+    const doctorDisplay = formatDoctorDisplayName(activeDoc.full_name);
 
-      const locationParts = [activeClinic.city, activeClinic.state]
-        .filter(Boolean)
-        .map((part) => formatSmartTitleCase(part));
-
-      return {
-        feedStatus: 'Updated live',
-        clinicName: formatSmartTitleCase(activeClinic.name) || activeClinic.name,
-        locationLabel: locationParts.join(', ') || 'Verified Clinic',
-        fullBoardHref: docDate
-          ? `/status?sessionDate=${encodeURIComponent(docDate.id)}`
-          : '/status',
-        doctors: liveDoctorEntries.slice(0, 6).map((entry) => ({
-          id: entry.doctor.id,
-          label: `${formatDoctorDisplayName(entry.doctor.full_name)} · ${
-            entry.doctor.specialization
-              ? formatSmartTitleCase(entry.doctor.specialization)
-              : formatSmartTitleCase(entry.clinic.name)
-          }`,
-        })),
-        activeDoctorId: activeDoc.id,
-        nowServingLabel:
-          currentTokenNum > 0 ? formatTokenNumber(currentTokenNum) : '—',
-        nowServingSub:
-          currentTokenNum > 0 ? doctorDisplay : 'Waiting for first call',
-        nextTokenLabel:
-          remaining > 0 ? formatTokenNumber(nextTokenNum) : 'Full',
-        waitingCount,
-        estWaitMins: waitingCount * 10,
-        sessionTimeLabel: docSession
+    const upcomingCount = Math.min(3, remaining);
+    const upcomingRows: PreviewQueueRow[] = Array.from(
+      { length: upcomingCount },
+      (_, i) => ({
+        id: `live-slot-${i}`,
+        tokenLabel: formatTokenNumber(nextTokenNum + i),
+        patientLabel: i === 0 ? 'Next available slot' : 'Open OPD slot',
+        estTime: docSession
           ? formatTime12h(docSession.start_time)
-          : 'OPD Active',
-        upcomingRows,
-        bookHref: `/book?clinic=${encodeURIComponent(activeClinic.id)}`,
-        bookButtonLabel:
-          remaining > 0
-            ? `Book Token ${formatTokenNumber(nextTokenNum)}`
-            : 'View Schedule',
-        secondaryHref: '/status',
-        secondaryLabel: 'Track Queue',
-      };
-    }
-
-    // 2. Mock mode with local clinic datasets
-    const primaryClinic = clinics[0];
-    const clinicDoctors = doctors.filter(
-      (d) => d.clinic_id === primaryClinic?.id && d.is_active
+          : 'Today',
+      })
     );
-    if (isMockMode && primaryClinic && clinicDoctors.length > 0) {
-      const activeDoctor =
-        clinicDoctors.find((d) => d.id === selectedDoctorId) ?? clinicDoctors[0];
-      const doctorSession = sessions.find(
-        (s) => s.doctor_id === activeDoctor.id
-      );
-      const doctorBookings = bookings
-        .filter(
-          (b) =>
-            b.doctor_id === activeDoctor.id &&
-            b.session_date === TODAY_DATE_ISO &&
-            b.booking_status !== 'cancelled'
-        )
-        .sort((a, b) => a.token_number - b.token_number);
 
-      const nowServing = doctorBookings.find(
-        (b) => b.booking_status === 'consulting'
-      );
-      const waitingList = doctorBookings.filter((b) =>
-        ['waiting', 'booked'].includes(b.booking_status)
-      );
-      const nextTokenNum =
-        (doctorBookings[doctorBookings.length - 1]?.token_number ?? 0) + 1;
+    const locationParts = [activeClinic.city, activeClinic.state]
+      .filter(Boolean)
+      .map((part) => formatSmartTitleCase(part));
 
-      return {
-        feedStatus: 'Updated live',
-        clinicName: primaryClinic.name,
-        locationLabel: `${primaryClinic.city} · ${activeDoctor.specialization ?? 'OPD Specialist'}`,
-        fullBoardHref: '/status',
-        doctors: clinicDoctors.slice(0, 3).map((d) => ({
-          id: d.id,
-          label: `${d.full_name} · ${d.specialization ?? 'General'}`,
-        })),
-        activeDoctorId: activeDoctor.id,
-        nowServingLabel: `#${nowServing?.token_number ?? nextTokenNum}`,
-        nowServingSub: nowServing?.patient_name
-          ? maskPatientName(nowServing.patient_name)
-          : 'Ready for next patient',
-        nextTokenLabel: `#${nextTokenNum}`,
-        waitingCount: waitingList.length,
-        estWaitMins: estimateWaitMinutes(
-          waitingList.length,
-          primaryClinic.avg_consultation_minutes ?? 12
-        ),
-        sessionTimeLabel: doctorSession
-          ? formatTime12h(doctorSession.start_time)
-          : 'OPD Active',
-        upcomingRows: waitingList.slice(0, 3).map((b) => ({
-          id: b.id,
-          tokenLabel: `#${b.token_number}`,
-          patientLabel: b.patient_name ? maskPatientName(b.patient_name) : 'Patient',
-          estTime: doctorSession
-            ? formatTime12h(doctorSession.start_time)
-            : 'Today',
-        })),
-        bookHref: `/book?clinic=${primaryClinic.slug}`,
-        bookButtonLabel: `Book Token #${nextTokenNum}`,
-        secondaryHref: '/status',
-        secondaryLabel: 'Track Queue',
-      };
-    }
+    return {
+      feedStatus: 'Updated live',
+      clinicName: formatSmartTitleCase(activeClinic.name) || activeClinic.name,
+      locationLabel: locationParts.join(', ') || 'Verified Clinic',
+      fullBoardHref: docDate
+        ? `/status?sessionDate=${encodeURIComponent(docDate.id)}`
+        : '/status',
+      doctors: liveDoctorEntries.slice(0, 6).map((entry) => ({
+        id: entry.doctor.id,
+        label: `${formatDoctorDisplayName(entry.doctor.full_name)} · ${
+          entry.doctor.specialization
+            ? formatSmartTitleCase(entry.doctor.specialization)
+            : formatSmartTitleCase(entry.clinic.name)
+        }`,
+      })),
+      activeDoctorId: activeDoc.id,
+      nowServingLabel:
+        currentTokenNum > 0 ? formatTokenNumber(currentTokenNum) : '—',
+      nowServingSub:
+        currentTokenNum > 0 ? doctorDisplay : 'Waiting for first call',
+      nextTokenLabel:
+        remaining > 0 ? formatTokenNumber(nextTokenNum) : 'Full',
+      waitingCount,
+      estWaitMins: waitingCount * 10,
+      sessionTimeLabel: docSession
+        ? formatTime12h(docSession.start_time)
+        : 'OPD Active',
+      upcomingRows,
+      bookHref: `/book?clinic=${encodeURIComponent(activeClinic.id)}`,
+      bookButtonLabel:
+        remaining > 0
+          ? `Book Token ${formatTokenNumber(nextTokenNum)}`
+          : 'View Schedule',
+      secondaryHref: '/status',
+      secondaryLabel: 'My Queue',
+    };
+  }, [liveDoctorEntries, selectedDoctorId]);
 
-    // 3. Live mode when no approved clinics have open sessions yet
-    return null;
-  }, [
-    isMockMode,
-    liveDoctorEntries,
-    selectedDoctorId,
-    clinics,
-    doctors,
-    sessions,
-    bookings,
-  ]);
-
-  if (!isMockMode && !directoryLoaded) {
+  if (isLoading) {
     return (
-      <div className="relative rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-xl shadow-slate-900/[0.08] ring-1 ring-slate-900/[0.03] space-y-4">
+      <div
+        role="status"
+        aria-label="Loading live OPD queue"
+        className="relative rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-xl shadow-slate-900/[0.08] ring-1 ring-slate-900/[0.03] space-y-4"
+      >
         <div className="flex items-start justify-between gap-3 pb-4 border-b border-slate-100">
           <div className="space-y-2 w-full">
             <Badge variant="emerald" dot pulse>
               Live OPD Feed
             </Badge>
-            <div className="h-5 w-48 rounded-lg bg-slate-100 animate-pulse" />
-            <div className="h-3.5 w-32 rounded-lg bg-slate-100 animate-pulse" />
+            <Skeleton className="h-5 w-48" />
+            <Skeleton className="h-3.5 w-32" />
           </div>
         </div>
         <div className="flex gap-2">
-          <div className="h-8 w-36 rounded-xl bg-slate-100 animate-pulse" />
-          <div className="h-8 w-36 rounded-xl bg-slate-100 animate-pulse" />
+          <Skeleton className="h-8 w-36 rounded-xl" />
+          <Skeleton className="h-8 w-36 rounded-xl" />
         </div>
         <div className="rounded-2xl bg-slate-950 p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="space-y-2">
-              <div className="h-3 w-24 rounded bg-slate-800 animate-pulse" />
-              <div className="h-9 w-28 rounded-lg bg-slate-800 animate-pulse" />
+              <Skeleton className="h-3 w-24 bg-slate-800" />
+              <Skeleton className="h-9 w-28 bg-slate-800" />
             </div>
             <div className="space-y-2 text-right">
-              <div className="h-3 w-20 rounded bg-slate-800 animate-pulse" />
-              <div className="h-6 w-14 rounded bg-slate-800 animate-pulse ml-auto" />
+              <Skeleton className="h-3 w-20 bg-slate-800 ml-auto" />
+              <Skeleton className="h-6 w-14 bg-slate-800 ml-auto" />
             </div>
           </div>
-          <div className="h-4 w-full rounded bg-slate-900 animate-pulse" />
+          <Skeleton className="h-4 w-full bg-slate-900" />
         </div>
         <div className="space-y-2">
-          <div className="h-10 w-full rounded-xl bg-slate-100 animate-pulse" />
-          <div className="h-10 w-full rounded-xl bg-slate-100 animate-pulse" />
+          <Skeleton className="h-10 w-full rounded-xl" />
+          <Skeleton className="h-10 w-full rounded-xl" />
         </div>
+        <span className="sr-only">Loading live queue data from database</span>
       </div>
     );
   }
@@ -472,11 +421,12 @@ export function LiveQueueHeroWidget() {
         <div className="rounded-2xl bg-slate-950 p-5 text-white space-y-2">
           <p className="text-[11px] font-bold uppercase tracking-wider text-teal-400 flex items-center gap-1.5">
             <Radio className="h-3.5 w-3.5" />
-            Waiting for Active Session
+            {directory ? 'Waiting for Active Session' : 'Queue temporarily unavailable'}
           </p>
           <p className="text-sm text-slate-300 leading-relaxed">
-            No outpatient sessions are currently open for online tokens. Check
-            the live board or register your clinic to start issuing tokens.
+            {directory
+              ? 'No outpatient sessions are currently open for online tokens. Check the live board or register your clinic to start issuing tokens.'
+              : 'We couldn’t load the live queue. Retry the clinic directory below.'}
           </p>
         </div>
         <div className="pt-2 flex flex-col min-[380px]:flex-row gap-2.5">
@@ -487,7 +437,7 @@ export function LiveQueueHeroWidget() {
           </Link>
           <Link href="/status" className="min-[380px]:shrink-0">
             <Button variant="outline" size="md" className="w-full min-[380px]:w-auto">
-              Live Queue
+              My Queue
             </Button>
           </Link>
         </div>

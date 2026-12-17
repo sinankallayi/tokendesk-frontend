@@ -45,6 +45,7 @@ import { formatRoleLabel, type Profile } from '@/types/database';
 import { BrandMark } from './BrandMark';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/ToastProvider';
 import { WalkInTokenModal } from '@/components/dashboard/WalkInTokenModal';
 import { cn, getInitials } from '@/lib/utils';
@@ -699,6 +700,14 @@ export function DashboardShell({
             </button>
 
             <div className="min-w-0">
+              {!isMockMode && !selectedBackendClinic && !clinicsLoaded ? (
+                <div className="space-y-1.5" role="status" aria-label="Loading clinic">
+                  <Skeleton className="h-4 w-44 max-w-full" />
+                  <Skeleton className="h-3 w-32 max-w-full" />
+                  <span className="sr-only">Loading clinic</span>
+                </div>
+              ) : (
+                <>
               <div className="flex items-center gap-2">
                 <span className="truncate text-sm sm:text-base font-bold text-slate-900">
                   {displayClinicName}
@@ -724,6 +733,8 @@ export function DashboardShell({
               <p className="text-xs text-slate-500 truncate">
                 {displayClinicSubtext}
               </p>
+                </>
+              )}
             </div>
           </div>
 

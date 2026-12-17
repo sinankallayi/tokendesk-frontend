@@ -39,6 +39,7 @@ import { isDashboardRole } from '@/types/database';
 import { OtpInput } from '@/components/auth/OtpInput';
 import { PublicFooter } from '@/components/layout/PublicFooter';
 import { Badge } from '@/components/ui/Badge';
+import { PublicPageSkeleton, Skeleton } from '@/components/ui/Skeleton';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useToast } from '@/components/ui/ToastProvider';
@@ -490,11 +491,25 @@ function ClinicStatusContent() {
         </div>
 
         {isLoading ? (
-          <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center space-y-3 shadow-sm">
-            <Clock className="h-8 w-8 text-teal-600 mx-auto animate-spin" />
-            <p className="text-sm font-semibold text-slate-700">
-              Checking your clinic application status...
-            </p>
+          <div
+            role="status"
+            aria-label="Loading clinic application status"
+            className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 space-y-5 shadow-sm"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0 space-y-2 flex-1">
+                <Skeleton className="h-6 w-60 max-w-full" />
+                <Skeleton className="h-4 w-80 max-w-full" />
+              </div>
+              <Skeleton className="h-7 w-32 rounded-full" />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Skeleton className="h-16" />
+              <Skeleton className="h-16" />
+              <Skeleton className="h-16" />
+              <Skeleton className="h-16" />
+            </div>
+            <span className="sr-only">Checking your clinic application status</span>
           </div>
         ) : loadError ? (
           <div className="rounded-3xl border border-rose-200 bg-white p-6 sm:p-8 space-y-4 shadow-sm">
@@ -927,13 +942,7 @@ function ClinicStatusContent() {
 
 export default function ClinicStatusPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] text-sm font-medium text-slate-500">
-          Loading clinic application status...
-        </div>
-      }
-    >
+    <Suspense fallback={<PublicPageSkeleton cards={1} />}>
       <ClinicStatusContent />
     </Suspense>
   );

@@ -7,7 +7,6 @@ import {
   Building2,
   CalendarClock,
   CheckCircle2,
-  Clock,
   Eye,
   FileCheck2,
   Mail,
@@ -38,6 +37,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/ToastProvider';
 
 type FilterStatus = ApprovalStatus | 'all';
@@ -141,6 +141,8 @@ export function SuperAdminDashboardClient() {
     }
     return derived;
   }, [clinics, isLoading, serverCounts]);
+
+  const countsLoading = isLoading && clinics.length === 0;
 
   const filteredClinics = useMemo(() => {
     const statusFiltered =
@@ -315,25 +317,25 @@ export function SuperAdminDashboardClient() {
           <p className="text-xs font-bold uppercase tracking-wider text-amber-800">
             Pending Review
           </p>
-          <p className="text-2xl font-extrabold text-slate-900 mt-1">{counts.pending}</p>
+          {countsLoading ? <Skeleton className="mt-1.5 h-8 w-12" /> : <p className="text-2xl font-extrabold text-slate-900 mt-1">{counts.pending}</p>}
         </div>
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
           <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
             Approved
           </p>
-          <p className="text-2xl font-extrabold text-slate-900 mt-1">{counts.approved}</p>
+          {countsLoading ? <Skeleton className="mt-1.5 h-8 w-12" /> : <p className="text-2xl font-extrabold text-slate-900 mt-1">{counts.approved}</p>}
         </div>
         <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-4">
           <p className="text-xs font-bold uppercase tracking-wider text-rose-800">
             Rejected
           </p>
-          <p className="text-2xl font-extrabold text-slate-900 mt-1">{counts.rejected}</p>
+          {countsLoading ? <Skeleton className="mt-1.5 h-8 w-12" /> : <p className="text-2xl font-extrabold text-slate-900 mt-1">{counts.rejected}</p>}
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
             Total Applications
           </p>
-          <p className="text-2xl font-extrabold text-slate-900 mt-1">{counts.all}</p>
+          {countsLoading ? <Skeleton className="mt-1.5 h-8 w-12" /> : <p className="text-2xl font-extrabold text-slate-900 mt-1">{counts.all}</p>}
         </div>
       </div>
 
@@ -385,9 +387,35 @@ export function SuperAdminDashboardClient() {
       )}
 
       {isLoading ? (
-        <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center space-y-2">
-          <Clock className="h-7 w-7 text-teal-600 mx-auto animate-spin" />
-          <p className="text-sm font-medium text-slate-600">Loading clinic applications...</p>
+        <div
+          role="status"
+          aria-label="Loading clinic applications"
+          className="space-y-4"
+        >
+          {[0, 1, 2].map((item) => (
+            <div
+              key={item}
+              className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0 space-y-2 flex-1">
+                  <Skeleton className="h-5 w-56 max-w-full" />
+                  <Skeleton className="h-3.5 w-72 max-w-full" />
+                </div>
+                <Skeleton className="h-6 w-28 rounded-full" />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Skeleton className="h-12" />
+                <Skeleton className="h-12" />
+                <Skeleton className="h-12" />
+              </div>
+              <div className="flex gap-2">
+                <Skeleton className="h-9 w-28 rounded-xl" />
+                <Skeleton className="h-9 w-28 rounded-xl" />
+              </div>
+            </div>
+          ))}
+          <span className="sr-only">Loading clinic applications</span>
         </div>
       ) : filteredClinics.length === 0 ? (
         <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center space-y-2">

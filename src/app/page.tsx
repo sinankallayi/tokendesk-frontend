@@ -11,6 +11,7 @@ import {
   Clock,
   LayoutDashboard,
   MapPin,
+  RefreshCw,
   ShieldCheck,
   Smartphone,
   Stethoscope,
@@ -18,20 +19,19 @@ import {
   Zap,
 } from 'lucide-react';
 import { useAppState } from '@/context/AppStateContext';
-import { TODAY_DATE_ISO } from '@/data/mock-data';
 import {
   fetchPublicBookingDirectory,
   type PublicBookingDirectory,
 } from '@/lib/bookings/public-directory';
 import { resolvePostOtpRedirect } from '@/lib/auth/redirect';
+import { isLiveAuthEnabled } from '@/lib/supabase/config';
 import { getRegisterClinicHref } from '@/lib/clinics/clinic-approval';
-import { dataService } from '@/lib/services/dataService';
 import { isDashboardRole } from '@/types/database';
 import { PublicFooter } from '@/components/layout/PublicFooter';
 import { LiveQueueHeroWidget } from '@/components/landing/LiveQueueHeroWidget';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { formatTime12h } from '@/lib/utils';
+import { Skeleton } from '@/components/ui/Skeleton';
 
 function formatSmartTitleCase(value: string | null | undefined): string {
   const trimmed = value?.trim() ?? '';
@@ -133,19 +133,18 @@ const CLINIC_STEPS = [
 ];
 
 export default function LandingPage() {
-  const { clinics, doctors, sessions, bookings, currentUser, isHydrated } =
-    useAppState();
+  const { currentUser, isHydrated } = useAppState();
   const registerClinicHref = getRegisterClinicHref(Boolean(currentUser));
   const [flowMode, setFlowMode] = useState<'patients' | 'clinics'>('patients');
-  const isMockMode = dataService.isMockMode();
   const [directory, setDirectory] = useState<PublicBookingDirectory | null>(
     null
   );
+  const [directoryAttempt, setDirectoryAttempt] = useState(0);
+  const [directoryError, setDirectoryError] = useState(false);
+  const directoryLoading = !directory && !directoryError;
 
   const shouldRedirectToPortal =
-    !isMockMode &&
-    isHydrated &&
-    Boolean(currentUser && isDashboardRole(currentUser.role));
+    isLiveAuthEnabled && isHydrated && Boolean(currentUser && isDashboardRole(currentUser.role));
 
   useEffect(() => {
     if (!shouldRedirectToPortal || !currentUser) return;
@@ -155,118 +154,86 @@ export default function LandingPage() {
     }
   }, [shouldRedirectToPortal, currentUser]);
 
+  const retryDirectory = () => {
+    setDirectoryError(false);
+    setDirectoryAttempt((attempt) => attempt + 1);
+  };
+
   useEffect(() => {
-    if (isMockMode) return;
     let active = true;
     fetchPublicBookingDirectory()
       .then((result) => {
         if (active) setDirectory(result);
       })
       .catch(() => {
-        if (active) setDirectory(null);
+        if (active) setDirectoryError(true);
       });
     return () => {
       active = false;
     };
-  }, [isMockMode]);
+  }, [directoryAttempt]);
 
   const steps = flowMode === 'patients' ? PATIENT_STEPS : CLINIC_STEPS;
 
-  const clinicCount = isMockMode
-    ? clinics.length
-    : (directory?.clinics.length ?? 0);
-  const doctorCount = isMockMode
-    ? doctors.length
-    : (directory?.doctors.length ?? 0);
+  const clinicCount = directory?.clinics.length ?? '—';
+  const doctorCount = directory?.doctors.length ?? '—';
+  const sessionCount = directory?.sessions.length ?? '—';
 
   const featuredClinics = useMemo(() => {
-    if (!isMockMode && directory) {
-      const mapped = directory.clinics.map((clinic) => {
-        const clinicDoctors = directory.doctors.filter(
-          (d) => d.clinic_id === clinic.id
-        );
-        const clinicSessions = directory.sessions.filter((s) =>
-          clinicDoctors.some((d) => d.id === s.doctor_id)
-        );
-        const nextDate = directory.dates.find((d) =>
-          clinicSessions.some((s) => s.id === d.session_id)
-        );
-        const formattedCity = formatSmartTitleCase(clinic.city);
-        const formattedAddress = [
-          formatSmartTitleCase(clinic.address),
-          formattedCity,
-        ]
-          .filter(Boolean)
-          .join(', ');
+    if (!directory) return [];
 
-        return {
-          id: clinic.id,
-          name: formatSmartTitleCase(clinic.name) || clinic.name,
-          typeLabel: 'Verified Clinic',
-          addressLabel: formattedAddress || 'Verified OPD Facility',
-          hoursLabel: '',
-          docCount: clinicDoctors.length,
-          sessionCount: clinicSessions.length,
-          isLiveOpd: clinicSessions.length > 0,
-          badgeLabel:
-            clinicSessions.length > 0
-              ? `${clinicSessions.length} Live OPD`
-              : 'Open',
-          queueLabel: nextDate?.next_token ? `#${nextDate.next_token}` : '—',
-          queueCaption: 'Next Token',
-          avgLabel: formattedCity || '—',
-          avgCaption: 'City',
-          href: `/book?clinic=${encodeURIComponent(clinic.id)}`,
-          statusHref: `/status?clinic=${encodeURIComponent(clinic.id)}`,
-        };
-      });
+    const mapped = directory.clinics.map((clinic) => {
+      const clinicDoctors = directory.doctors.filter(
+        (d) => d.clinic_id === clinic.id
+      );
+      const clinicSessions = directory.sessions.filter((s) =>
+        clinicDoctors.some((d) => d.id === s.doctor_id)
+      );
+      const nextDate = directory.dates.find((d) =>
+        clinicSessions.some((s) => s.id === d.session_id)
+      );
+      const formattedCity = formatSmartTitleCase(clinic.city);
+      const formattedAddress = [
+        formatSmartTitleCase(clinic.address),
+        formattedCity,
+      ]
+        .filter(Boolean)
+        .join(', ');
 
-      // Prioritize clinics with live doctors & active OPD sessions first
-      return mapped
-        .sort((a, b) => {
-          if (a.sessionCount !== b.sessionCount) {
-            return b.sessionCount - a.sessionCount;
-          }
-          if (a.docCount !== b.docCount) {
-            return b.docCount - a.docCount;
-          }
-          return a.name.localeCompare(b.name);
-        })
-        .slice(0, 3);
-    }
-
-    return clinics.slice(0, 3).map((clinic) => {
-      const clinicDoctorIds = doctors
-        .filter((d) => d.clinic_id === clinic.id && d.is_active)
-        .map((d) => d.id);
-      const liveSessCount = sessions.filter(
-        (s) => clinicDoctorIds.includes(s.doctor_id) && s.is_active
-      ).length;
-      const waitingCount = bookings.filter(
-        (b) =>
-          clinicDoctorIds.includes(b.doctor_id ?? '') &&
-          b.session_date === TODAY_DATE_ISO &&
-          ['waiting', 'booked'].includes(b.booking_status)
-      ).length;
       return {
         id: clinic.id,
-        name: clinic.name,
-        typeLabel: clinic.type,
-        addressLabel: `${clinic.address}, ${clinic.city}`,
-        hoursLabel: `${formatTime12h(clinic.opening_time)} – ${formatTime12h(clinic.closing_time)}`,
-        docCount: clinicDoctorIds.length,
-        sessionCount: liveSessCount,
-        isLiveOpd: liveSessCount > 0,
-        badgeLabel: liveSessCount > 0 ? `${liveSessCount} Live OPD` : 'Open',
-        queueLabel: String(waitingCount),
-        queueCaption: 'In Queue',
-        avgLabel: `${clinic.avg_consultation_minutes}m`,
-        avgCaption: 'Avg Turn',
-        href: `/book?clinic=${clinic.slug}`,
-        statusHref: `/status`,
+        name: formatSmartTitleCase(clinic.name) || clinic.name,
+        typeLabel: 'Verified Clinic',
+        addressLabel: formattedAddress || 'Verified OPD Facility',
+        docCount: clinicDoctors.length,
+        sessionCount: clinicSessions.length,
+        isLiveOpd: clinicSessions.length > 0,
+        badgeLabel:
+          clinicSessions.length > 0
+            ? `${clinicSessions.length} Live OPD`
+            : 'Open',
+        queueLabel: nextDate?.next_token ? `#${nextDate.next_token}` : '—',
+        queueCaption: 'Next Token',
+        avgLabel: formattedCity || '—',
+        avgCaption: 'City',
+        href: `/book?clinic=${encodeURIComponent(clinic.id)}`,
+        statusHref: `/status?clinic=${encodeURIComponent(clinic.id)}`,
       };
     });
-  }, [isMockMode, directory, clinics, doctors, sessions, bookings]);
+
+    // Prioritize clinics with live doctors & active OPD sessions first
+    return mapped
+      .sort((a, b) => {
+        if (a.sessionCount !== b.sessionCount) {
+          return b.sessionCount - a.sessionCount;
+        }
+        if (a.docCount !== b.docCount) {
+          return b.docCount - a.docCount;
+        }
+        return a.name.localeCompare(b.name);
+      })
+      .slice(0, 3);
+  }, [directory]);
 
   if (shouldRedirectToPortal) {
     return (
@@ -337,27 +304,39 @@ export default function LandingPage() {
 
                 <div className="grid grid-cols-3 gap-3 sm:gap-6 pt-5 border-t border-slate-300/60 max-w-lg">
                   <div className="min-w-0">
-                    <p className="font-mono-token text-xl sm:text-2xl font-extrabold text-slate-900">
-                      {clinicCount > 0 ? `${clinicCount}+` : 'Live'}
-                    </p>
+                    {directoryLoading ? (
+                      <Skeleton className="h-7 w-12 mb-1" />
+                    ) : (
+                      <p className="font-mono-token text-xl sm:text-2xl font-extrabold text-slate-900">
+                        {clinicCount}
+                      </p>
+                    )}
                     <p className="text-[11px] sm:text-xs text-slate-600 font-medium truncate">
                       Active Clinics
                     </p>
                   </div>
                   <div className="min-w-0">
-                    <p className="font-mono-token text-xl sm:text-2xl font-extrabold text-slate-900">
-                      {doctorCount > 0 ? doctorCount : 'Multi'}
-                    </p>
+                    {directoryLoading ? (
+                      <Skeleton className="h-7 w-12 mb-1" />
+                    ) : (
+                      <p className="font-mono-token text-xl sm:text-2xl font-extrabold text-slate-900">
+                        {doctorCount}
+                      </p>
+                    )}
                     <p className="text-[11px] sm:text-xs text-slate-600 font-medium truncate">
                       OPD Specialists
                     </p>
                   </div>
                   <div className="min-w-0">
-                    <p className="font-mono-token text-xl sm:text-2xl font-extrabold text-teal-700">
-                      ~12 min
-                    </p>
+                    {directoryLoading ? (
+                      <Skeleton className="h-7 w-12 mb-1" />
+                    ) : (
+                      <p className="font-mono-token text-xl sm:text-2xl font-extrabold text-teal-700">
+                        {sessionCount}
+                      </p>
+                    )}
                     <p className="text-[11px] sm:text-xs text-slate-600 font-medium truncate">
-                      Avg Lobby Wait
+                      Live OPD Sessions
                     </p>
                   </div>
                 </div>
@@ -365,7 +344,10 @@ export default function LandingPage() {
 
               {/* Right Interactive Live Queue Preview */}
               <div className="lg:col-span-6 min-w-0">
-                <LiveQueueHeroWidget />
+                <LiveQueueHeroWidget
+                  directory={directory}
+                  isLoading={directoryLoading}
+                />
               </div>
             </div>
           </div>
@@ -563,91 +545,128 @@ export default function LandingPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-            {featuredClinics.map((clinic) => (
-              <div
-                key={clinic.id}
-                className="h-full rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs hover:shadow-md hover:border-teal-300/80 transition-all flex flex-col justify-between gap-5"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge
-                      variant={clinic.isLiveOpd ? 'emerald' : 'teal'}
-                      dot={clinic.isLiveOpd}
-                      pulse={clinic.isLiveOpd}
-                    >
-                      {clinic.badgeLabel}
-                    </Badge>
-                    <span className="text-xs font-medium text-slate-500 truncate">
-                      {clinic.typeLabel}
-                    </span>
-                  </div>
-
-                  <h3 className="mt-3.5 text-base font-bold text-slate-900 truncate">
-                    {clinic.name}
-                  </h3>
-                  <p className="mt-1 text-xs text-slate-500 flex items-center gap-1 min-w-0">
-                    <MapPin className="h-3.5 w-3.5 text-teal-600 shrink-0" />
-                    <span className="truncate">{clinic.addressLabel}</span>
-                  </p>
-
-                  <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-[#F4F7FA] p-3 text-center border border-slate-200/70">
-                    <div className="min-w-0">
-                      <p className="font-mono-token text-sm font-bold text-slate-900">
-                        {clinic.docCount}
-                      </p>
-                      <p className="text-[11px] text-slate-500">Doctors</p>
+            {directoryLoading ? (
+              Array.from({ length: 3 }, (_, idx) => (
+                <div
+                  key={idx}
+                  role="status"
+                  aria-label="Loading clinic"
+                  className="h-full rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-5"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <Skeleton className="h-6 w-24 rounded-full" />
+                      <Skeleton className="h-4 w-20" />
                     </div>
-                    <div className="min-w-0 border-x border-slate-200/80 px-1">
-                      <p className="font-mono-token text-sm font-bold text-slate-900">
-                        {clinic.queueLabel}
-                      </p>
-                      <p className="text-[11px] text-slate-500 truncate">
-                        {clinic.queueCaption}
-                      </p>
-                    </div>
-                    <div className="min-w-0">
-                      <p className="font-mono-token text-sm font-bold text-teal-700 truncate">
-                        {clinic.avgLabel}
-                      </p>
-                      <p className="text-[11px] text-slate-500 truncate">
-                        {clinic.avgCaption}
-                      </p>
+                    <Skeleton className="h-5 w-48 max-w-full" />
+                    <Skeleton className="h-3.5 w-36 max-w-full" />
+                    <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-[#F4F7FA] p-3 border border-slate-200/70">
+                      <Skeleton className="h-9 w-full" />
+                      <Skeleton className="h-9 w-full" />
+                      <Skeleton className="h-9 w-full" />
                     </div>
                   </div>
+                  <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-100">
+                    <Skeleton className="h-4 w-20" />
+                    <Skeleton className="h-9 w-28 rounded-xl" />
+                  </div>
                 </div>
-
-                <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-100">
-                  {clinic.hoursLabel ? (
-                    <span className="text-xs text-slate-500 truncate">
-                      {clinic.hoursLabel}
-                    </span>
-                  ) : (
-                    <Link
-                      href={clinic.statusHref}
-                      className="text-xs font-semibold text-teal-700 hover:text-teal-800 inline-flex items-center gap-1"
-                    >
-                      Live Queue
-                      <ArrowRight className="h-3 w-3" />
-                    </Link>
-                  )}
-                  <Link href={clinic.href} className="shrink-0">
-                    <Button
-                      size="sm"
-                      rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
-                    >
-                      Book Token
-                    </Button>
-                  </Link>
-                </div>
+              ))
+            ) : directoryError ? (
+              <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-8 text-center sm:col-span-2 lg:col-span-3 space-y-3">
+                <p className="text-sm font-semibold text-rose-800">
+                  We couldn’t load the clinic directory. Please try again.
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="bg-white"
+                  leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                  onClick={retryDirectory}
+                >
+                  Retry
+                </Button>
               </div>
-            ))}
-            {featuredClinics.length === 0 && (
+            ) : featuredClinics.length === 0 ? (
               <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center sm:col-span-2 lg:col-span-3">
                 <p className="text-sm text-slate-500">
                   No verified clinics are accepting tokens right now. Check back
                   soon or register your clinic.
                 </p>
               </div>
+            ) : (
+              featuredClinics.map((clinic) => (
+                <div
+                  key={clinic.id}
+                  className="h-full rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs hover:shadow-md hover:border-teal-300/80 transition-all flex flex-col justify-between gap-5"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <Badge
+                        variant={clinic.isLiveOpd ? 'emerald' : 'teal'}
+                        dot={clinic.isLiveOpd}
+                        pulse={clinic.isLiveOpd}
+                      >
+                        {clinic.badgeLabel}
+                      </Badge>
+                      <span className="text-xs font-medium text-slate-500 truncate">
+                        {clinic.typeLabel}
+                      </span>
+                    </div>
+
+                    <h3 className="mt-3.5 text-base font-bold text-slate-900 truncate">
+                      {clinic.name}
+                    </h3>
+                    <p className="mt-1 text-xs text-slate-500 flex items-center gap-1 min-w-0">
+                      <MapPin className="h-3.5 w-3.5 text-teal-600 shrink-0" />
+                      <span className="truncate">{clinic.addressLabel}</span>
+                    </p>
+
+                    <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-[#F4F7FA] p-3 text-center border border-slate-200/70">
+                      <div className="min-w-0">
+                        <p className="font-mono-token text-sm font-bold text-slate-900">
+                          {clinic.docCount}
+                        </p>
+                        <p className="text-[11px] text-slate-500">Doctors</p>
+                      </div>
+                      <div className="min-w-0 border-x border-slate-200/80 px-1">
+                        <p className="font-mono-token text-sm font-bold text-slate-900">
+                          {clinic.queueLabel}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {clinic.queueCaption}
+                        </p>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-mono-token text-sm font-bold text-teal-700 truncate">
+                          {clinic.avgLabel}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {clinic.avgCaption}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-100">
+                    <Link
+                      href={clinic.statusHref}
+                      className="text-xs font-semibold text-teal-700 hover:text-teal-800 inline-flex items-center gap-1"
+                    >
+                      My Queue
+                      <ArrowRight className="h-3 w-3" />
+                    </Link>
+                    <Link href={clinic.href} className="shrink-0">
+                      <Button
+                        size="sm"
+                        rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
+                      >
+                        Book Token
+                      </Button>
+                    </Link>
+                  </div>
+                </div>
+              ))
             )}
           </div>
         </section>

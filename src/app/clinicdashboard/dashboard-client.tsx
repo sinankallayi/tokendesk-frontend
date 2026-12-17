@@ -40,6 +40,7 @@ import type { BookingStatus, ClinicBooking } from '@/types/database';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/ToastProvider';
 import { WalkInTokenModal } from '@/components/dashboard/WalkInTokenModal';
 
@@ -68,6 +69,7 @@ export default function ClinicAdminDashboardPage() {
     toggleSessionActive,
     addSessionDate,
     teamLoading,
+    teamInitialLoading,
     teamError,
     refreshTeamData,
   } = useAppState();
@@ -379,7 +381,7 @@ export default function ClinicAdminDashboardPage() {
               size="sm"
               leftIcon={<Stethoscope className="h-4 w-4" />}
             >
-              Doctors ({clinicDoctors.length})
+              Doctors ({teamInitialLoading ? '…' : clinicDoctors.length})
             </Button>
           </Link>
           <Link href="/clinicdashboard/sessions">
@@ -422,9 +424,13 @@ export default function ClinicAdminDashboardPage() {
                 <Ticket className="h-4 w-4" />
               </span>
             </div>
-            <p className="font-mono-token text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">
-              {totalIssuedForDate}
-            </p>
+            {teamInitialLoading ? (
+              <Skeleton className="mt-2 h-9 w-16" />
+            ) : (
+              <p className="font-mono-token text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">
+                {totalIssuedForDate}
+              </p>
+            )}
             <p className="text-xs text-slate-500 mt-1">
               {totalUpcomingIssued > totalIssuedForDate
                 ? `${totalUpcomingIssued} total upcoming bookings`
@@ -443,9 +449,13 @@ export default function ClinicAdminDashboardPage() {
                 <Users className="h-4 w-4" />
               </span>
             </div>
-            <p className="font-mono-token text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">
-              {waitingInQueue}
-            </p>
+            {teamInitialLoading ? (
+              <Skeleton className="mt-2 h-9 w-16" />
+            ) : (
+              <p className="font-mono-token text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">
+                {waitingInQueue}
+              </p>
+            )}
             <p className="text-xs text-slate-500 mt-1">
               {isSelectedDateToday
                 ? 'Across all clinic rooms'
@@ -464,9 +474,13 @@ export default function ClinicAdminDashboardPage() {
                 <CheckCircle2 className="h-4 w-4" />
               </span>
             </div>
-            <p className="font-mono-token text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">
-              {completedForDate}
-            </p>
+            {teamInitialLoading ? (
+              <Skeleton className="mt-2 h-9 w-16" />
+            ) : (
+              <p className="font-mono-token text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">
+                {completedForDate}
+              </p>
+            )}
             <p className="text-xs text-slate-500 mt-1">Consultations finished</p>
           </CardContent>
         </Card>
@@ -481,15 +495,23 @@ export default function ClinicAdminDashboardPage() {
                 <Activity className="h-4 w-4" />
               </span>
             </div>
-            <p className="font-mono-token text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">
-              {liveSessionsCount}
-              <span className="text-sm font-semibold text-slate-400">
-                /{clinicSessionsAll.length}
-              </span>
-            </p>
-            <p className="text-xs text-slate-500 mt-1">
-              {clinicDoctors.length} active doctors
-            </p>
+            {teamInitialLoading ? (
+              <Skeleton className="mt-2 h-9 w-20" />
+            ) : (
+              <p className="font-mono-token text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">
+                {liveSessionsCount}
+                <span className="text-sm font-semibold text-slate-400">
+                  /{clinicSessionsAll.length}
+                </span>
+              </p>
+            )}
+            {teamInitialLoading ? (
+              <Skeleton className="mt-2 h-3.5 w-28" />
+            ) : (
+              <p className="text-xs text-slate-500 mt-1">
+                {clinicDoctors.length} active doctors
+              </p>
+            )}
           </CardContent>
         </Card>
       </div>
@@ -498,13 +520,28 @@ export default function ClinicAdminDashboardPage() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Left: Live Queue Control (8 cols) */}
         <div className="xl:col-span-8 space-y-5">
-          {clinicDoctors.length === 0 ? (
+          {teamInitialLoading || (teamLoading && clinicDoctors.length === 0) ? (
+            <Card role="status" aria-label="Loading clinic queue">
+              <CardContent className="p-6 space-y-5">
+                <div className="flex gap-2 overflow-hidden">
+                  <Skeleton className="h-10 w-36 rounded-xl" />
+                  <Skeleton className="h-10 w-36 rounded-xl" />
+                  <Skeleton className="h-10 w-32 rounded-xl" />
+                </div>
+                <Skeleton className="h-44 w-full rounded-2xl" />
+                <div className="space-y-2.5">
+                  <Skeleton className="h-14 w-full rounded-xl" />
+                  <Skeleton className="h-14 w-full rounded-xl" />
+                  <Skeleton className="h-14 w-full rounded-xl" />
+                </div>
+                <span className="sr-only">Loading clinic doctors and queue</span>
+              </CardContent>
+            </Card>
+          ) : clinicDoctors.length === 0 ? (
             <Card>
               <CardContent className="p-8 text-center space-y-3">
                 <p className="text-base font-bold text-slate-900">
-                  {teamLoading
-                    ? 'Loading clinic doctors...'
-                    : 'No doctors configured for this clinic yet'}
+                  No doctors configured for this clinic yet
                 </p>
                 <p className="text-sm text-slate-500">
                   Add your first doctor and OPD session to begin managing live
